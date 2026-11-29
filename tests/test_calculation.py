@@ -37,7 +37,7 @@ class TestCalculateNetHours:
         result = calculate_net_hours("08:00", "14:00", 0)
         assert result['gross'] == 6.0
         assert result['pause_warning'] is not None
-        assert "0.50" in result['pause_warning']
+        assert "0,50" in result["pause_warning"] and "0.50" in result["pause_warning_en"]   # German comma, English point
 
     def test_pause_warning_at_6h_insufficient_pause(self):
         result = calculate_net_hours("08:00", "14:00", 15)
@@ -53,7 +53,7 @@ class TestCalculateNetHours:
         result = calculate_net_hours("08:00", "17:00", 0)
         assert result['gross'] == 9.0
         assert result['pause_warning'] is not None
-        assert "0.75" in result['pause_warning']
+        assert "0,75" in result["pause_warning"] and "0.75" in result["pause_warning_en"]
 
     def test_no_warning_at_9h_sufficient_pause(self):
         result = calculate_net_hours("08:00", "17:45", 45)

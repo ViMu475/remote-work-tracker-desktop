@@ -276,3 +276,29 @@ class TestEntryForm:
         for element_id in ('input-location', 'remote-hours-field', 'input-remote'):
             assert f"getElementById('{element_id}')" in JS
             assert f'id="{element_id}"' in HTML
+
+
+# ── German number format ────────────────────────────────────────────────
+
+class TestGermanNumbers:
+    def test_german_message_uses_comma_and_german_date(self, client):
+        client.post('/api/language', json={'language': 'de'})
+        msg = log(client, location='office').get_json()['message']
+        assert 'Protokoll für 09.03.2026 gespeichert. Netto: 8,00h' in msg
+
+    def test_english_message_keeps_the_point(self, client):
+        client.post('/api/language', json={'language': 'en'})
+        msg = log(client, location='office').get_json()['message']
+        assert 'Net: 8.00h' in msg
+
+    def test_german_error_for_mixed_hours_uses_comma(self, client):
+        msg = log(client, location='mixed', remote='9.5').get_json()['message']
+        assert msg == 'Remote-Stunden (9,50h) > Netto (8,00h)'
+
+    def test_the_page_formats_numbers_by_language(self):
+        body = JS[JS.index('function nf('):]
+        body = body[:body.index('\n}\n')]
+        assert "currentLang() === 'de' ? text.replace('.', ',') : text" in body
+        signed = JS[JS.index('function signedHours'):]
+        assert "nf(n, 2)" in signed[:signed.index('\n}\n')]
+        assert '.toFixed(2)}h' not in JS                   # every visible hour value goes through nf()

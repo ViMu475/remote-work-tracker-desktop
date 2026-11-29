@@ -54,3 +54,22 @@ def test_ignored_folders_are_skipped(tmp_path):
     (tmp_path / 'real_statements').mkdir()
     (tmp_path / 'real_statements' / 'a.pdf').write_bytes(b'x')
     assert check_privacy.scan(str(tmp_path)) == []
+
+
+# README images with fictional demo data are the only allowed images: screenshots/NN-name.png, at most 1 MB.
+@pytest.mark.parametrize('rel, size, allowed', [
+    ('screenshots/01-uebersicht.png', 1000, True),
+    ('screenshots/12-gleitzeit-und-plan.png', 1_000_000, True),
+    ('screenshots/uebersicht.png', 1000, False),            # no number
+    ('screenshots/01-Uebersicht.png', 1000, False),         # upper case
+    ('screenshots/01-uebersicht.jpg', 1000, False),         # only PNG
+    ('screenshots/echt/01-uebersicht.png', 1000, False),    # no sub folders
+    ('docs/01-uebersicht.png', 1000, False),                # other folder
+    ('screenshots/01-uebersicht.png', 1_000_001, False),    # too large
+])
+def test_only_small_numbered_demo_screenshots_are_allowed(tmp_path, rel, size, allowed):
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b'\0' * size)
+    found = [f[0].replace(os.sep, '/') for f in check_privacy.scan(str(tmp_path))]
+    assert (rel not in found) == allowed

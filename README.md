@@ -7,6 +7,16 @@ and no data leaves the computer (see [PRIVACY.md](PRIVACY.md)).
 
 Sister project (Android and iOS, Kotlin Multiplatform): [remote-quota-iOSApp](https://github.com/ViMu475/remote-quota-iOSApp).
 
+## Screenshots
+
+Fictional demo data (November 2030), made with `tools/screenshots/` (see its README).
+
+| Remote-Quote auf einen Blick | Gleitzeit überwacht, Plan bis Monatsende |
+|---|---|
+| ![Monatsübersicht mit verbleibenden Remote-Stunden](screenshots/01-uebersicht.png) | ![Gleitzeit-Überwachung: rot über 40 h, Hinweis an den Vorgesetzten, Plan mit spätestem Feierabend](screenshots/02-gleitzeit-und-plan.png) |
+| **Eintragen mit Live-Vorschau** | **Gleitzeit-Verlauf mit Grenzen und Empfehlungen** |
+| ![Eintrag Remote/Büro/Gemischt mit Vorschau der Gleitzeit](screenshots/03-eintrag-mit-vorschau.png) | ![Gleitzeit-Verlauf mit den Zonen 35/40/60 h](screenshots/04-gleitzeit-verlauf.png) |
+
 ## How to get the program for each platform
 
 | You want | Build on | Command | Result | Details |
@@ -24,8 +34,9 @@ program really works.
 *Deutsch, kurz:* Linux-Programm mit `./build.sh`, Windows-EXE mit `build-windows.bat` auf einem Windows-PC,
 beides ohne eigenen Rechner über GitHub Actions, die Windows-EXE alternativ auf Linux mit Wine
 (`tools/wine/build-exe-with-wine.sh`). Prüfen: `python tools/smoke_test.py <Programm>`. Alle Schritte stehen in
-[BUILDING.md](BUILDING.md). **Datenschutz:** In dieses Repository gehören keine Zeitnachweise, PDFs, Screenshots oder
-Zustandsdateien, siehe [PRIVACY.md](PRIVACY.md).
+[BUILDING.md](BUILDING.md). **Datenschutz:** In dieses Repository gehören keine Zeitnachweise, PDFs, Screenshots mit echten Daten oder
+Zustandsdateien, siehe [PRIVACY.md](PRIVACY.md). Einzige Ausnahme: die README-Bilder mit erfundenen Demo-Daten in
+`screenshots/`.
 
 ## Quick start (from source)
 

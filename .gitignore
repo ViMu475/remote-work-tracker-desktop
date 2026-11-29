@@ -3,6 +3,8 @@
 *.pdf
 *.png
 *.jpg
+# exception: README images with fictional demo data (checked by tools/check_privacy.py)
+!screenshots/[0-9][0-9]-*.png
 *.jpeg
 *.csv
 *.xlsx

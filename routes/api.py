@@ -81,6 +81,19 @@ def _finite_number(value):
     return number
 
 
+def de_num(value):
+    """A number for German messages: decimal comma ("8,00")."""
+    return f'{value:.2f}'.replace('.', ',')
+
+
+def de_date(iso):
+    """An ISO date for German messages ("24.11.2026"); anything else unchanged."""
+    try:
+        return datetime.strptime(iso, '%Y-%m-%d').strftime('%d.%m.%Y')
+    except (TypeError, ValueError):
+        return iso
+
+
 LOCATIONS = ('remote', 'office', 'mixed')
 
 
@@ -117,7 +130,7 @@ def _remote_hours(data, total):
     except ValueError:
         return None, None, 'Ungültige Remote-Stundenangabe'
     if remote > total:
-        return None, None, f'Remote-Stunden ({remote}h) > Netto ({total:.2f}h)'
+        return None, None, f'Remote-Stunden ({de_num(remote)}h) > Netto ({de_num(total)}h)'
     return remote, location_for(remote, total), None
 
 @api.route('/state', methods=['GET'])
@@ -191,7 +204,7 @@ def protokoll():
     state_service.recalc_monthly_totals(state)
     state_service.save_state(state)
 
-    msg_de = f"Protokoll für {datum} gespeichert. Netto: {total_stunden:.2f}h"
+    msg_de = f"Protokoll für {de_date(datum)} gespeichert. Netto: {de_num(total_stunden)}h"
     msg_en = f"Log for {datum} saved. Net: {total_stunden:.2f}h"
     warn_text = time_result['pause_warning_en'] if state.get('language', 'de') == 'en' else time_result['pause_warning_de']
     msg = msg_en if state.get('language', 'de') == 'en' else msg_de
@@ -577,7 +590,7 @@ def update_record(entry_id):
     state_service.recalc_monthly_totals(state)
     state_service.save_state(state)
 
-    msg_de = f"Eintrag aktualisiert für {datum}. Netto: {total_stunden:.2f}h"
+    msg_de = f"Eintrag aktualisiert für {de_date(datum)}. Netto: {de_num(total_stunden)}h"
     msg_en = f"Entry updated for {datum}. Net: {total_stunden:.2f}h"
     warn_text = time_result['pause_warning_en'] if state.get('language', 'de') == 'en' else time_result['pause_warning_de']
     msg = msg_en if state.get('language', 'de') == 'en' else msg_de

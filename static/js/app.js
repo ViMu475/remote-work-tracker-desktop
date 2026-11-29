@@ -668,7 +668,7 @@ function batchCard(r, i){
     const title = r.key ? `${escapeHtml(monthLabel(r.month_name))} ${r.year}` : escapeHtml(r.filename);
     const s = r.summary || {};
     const summary = s.days !== undefined
-        ? t('batch_summary').replace('{days}', s.days).replace('{net}', Number(s.net_hours).toFixed(2)).replace('{remote}', Number(s.remote_hours).toFixed(2))
+        ? t('batch_summary').replace('{days}', s.days).replace('{net}', nf(s.net_hours, 2)).replace('{remote}', nf(s.remote_hours, 2))
         : '';
     const issues = r.errors.map(e => `<li class="warn-text">✖ ${escapeHtml(issueText(e))}</li>`)
         .concat(r.warnings.map(w => `<li class="edit-hint">⚠ ${escapeHtml(issueText(w))}</li>`)).join('');
@@ -1174,7 +1174,7 @@ function drawRemoteChart() {
     fill.style.width = usedPercentage.toFixed(2) + '%';
     fill.className = 'bar-fill bar-' + status;
     bar.setAttribute('aria-valuenow', usedPercentage.toFixed(2));
-    const text = `${istRemote.toFixed(2)}h / ${maxRemote.toFixed(2)}h (${usedRaw.toFixed(2)}%)`;
+    const text = `${nf(istRemote, 2)}h / ${nf(maxRemote, 2)}h (${nf(usedRaw, 2)}%)`;
     bar.setAttribute('aria-valuetext', text);
     if (label) label.textContent = over ? `${text} · ⚠ ${t('over_limit')}` : text;
 }
@@ -1214,7 +1214,7 @@ function renderFlexMonitor() {
         <div class="tile mb-3">
             <p class="text-xs font-semibold muted uppercase">${t('fmon_today')}</p>
             <p class="kpi ${flexKpiClass(m.status)}" data-fmon="current" data-status="${escapeHtml(m.status || '')}">${signedHours(m.current)}</p>
-            ${m.over_by > 0 ? `<p class="text-sm warn-text mt-1" data-fmon="over">${escapeHtml(tp('fmon_over_now', {over: m.over_by.toFixed(2)}))}</p>` : ''}
+            ${m.over_by > 0 ? `<p class="text-sm warn-text mt-1" data-fmon="over">${escapeHtml(tp('fmon_over_now', {over: nf(m.over_by, 2)}))}</p>` : ''}
         </div>
         <p class="text-sm muted" data-fmon="breakdown">${breakdown.join(' · ')}</p>
         <p class="text-sm font-semibold mb-3">${escapeHtml(tp('fmon_limit_line', {limit: lim}))}</p>`);
@@ -1224,8 +1224,8 @@ function renderFlexMonitor() {
         parts.push(`<details class="mb-3" data-fmon="changes"${many ? '' : ' open'}><summary class="text-sm font-semibold" style="cursor:pointer">${t('fmon_changes_title')} (${m.changes.length})</summary>
             <div style="overflow-x:auto"><table class="text-sm mt-1" style="border-collapse:collapse"><tbody>${m.changes.map(c => `<tr data-fmon-change="${escapeHtml(c.datum)}">
                 <td style="${c2}">${escapeHtml(dateLabel(c.datum))}</td>
-                <td style="${c2};text-align:right">${Number(c.net).toFixed(2)}h ${t('fmon_entered')}</td>
-                <td style="padding:.2rem .4rem">${escapeHtml(c.kind === 'after' ? tp('fmon_basis_soll', {h: Number(c.soll).toFixed(2)}) : tp('fmon_basis_credited', {h: Number(c.credited).toFixed(2)}))}</td>
+                <td style="${c2};text-align:right">${nf(c.net, 2)}h ${t('fmon_entered')}</td>
+                <td style="padding:.2rem .4rem">${escapeHtml(c.kind === 'after' ? tp('fmon_basis_soll', {h: nf(c.soll, 2)}) : tp('fmon_basis_credited', {h: nf(c.credited, 2)}))}</td>
                 <td style="${c2};text-align:right;font-weight:700;color:var(${c.delta > 0.004 ? '--success' : c.delta < -0.004 ? '--error' : '--muted'})">${signedDelta(c.delta)}</td></tr>`).join('')}
             </tbody></table></div></details>`);
     }
@@ -1233,19 +1233,19 @@ function renderFlexMonitor() {
     // informing the supervisor: as soon as the balance really is above the limit
     if (notify.required) {
         parts.push(`<div class="p-3 rounded-xl mb-3 rating-exceeded" role="alert" data-fmon="must-inform">
-            <p class="font-bold">⚠ ${escapeHtml(tp('fmon_must', {limit: lim, over: m.over_by.toFixed(2)}))}</p></div>`);
+            <p class="font-bold">⚠ ${escapeHtml(tp('fmon_must', {limit: lim, over: nf(m.over_by, 2)}))}</p></div>`);
     }
     if (m.cap_info) {
         const c = m.cap_info;
-        const text = tp('fmon_cap_now', {cap: m.cap, over: c.over_now.toFixed(2)});
+        const text = tp('fmon_cap_now', {cap: m.cap, over: nf(c.over_now, 2)});
         parts.push(`<div class="p-3 rounded-xl mb-3 rating-exceeded" role="alert" data-fmon="cap"><p class="font-bold">⚠ ${escapeHtml(text)}</p></div>`);
     }
     if (m.negative) {
         const n = m.negative, red = n.status === 'red_neg';
         let text = tp(red ? 'fmon_negative_red' : 'fmon_negative', {balance: signedHours(m.current)});
         if (n.need > 0) text += ' ' + (n.reachable && n.per_day != null
-            ? tp('fmon_negative_need', {need: n.need.toFixed(2), per_day: n.per_day.toFixed(2)})
-            : tp('fmon_negative_unreachable', {need: n.need.toFixed(2)}));
+            ? tp('fmon_negative_need', {need: nf(n.need, 2), per_day: nf(n.per_day, 2)})
+            : tp('fmon_negative_unreachable', {need: nf(n.need, 2)}));
         parts.push(`<div class="p-3 rounded-xl mb-3 ${red ? 'rating-exceeded' : 'rating-tight'}" data-fmon="negative"><p class="font-bold">⚠ ${escapeHtml(text)}</p></div>`);
     }
     if (notify.previous_over) {
@@ -1268,7 +1268,7 @@ function renderFlexMonitor() {
     const cell = 'padding:.3rem .4rem;white-space:nowrap';
     (plan.days || []).forEach(d => rows.push({datum: d.datum, html: `<tr data-fmon-day="${escapeHtml(d.datum)}">
         <td style="${cell}">${escapeHtml(dateLabel(d.datum))}</td>
-        <td style="${cell};text-align:right;font-weight:700">${d.max_net.toFixed(2)}h</td>
+        <td style="${cell};text-align:right;font-weight:700">${nf(d.max_net, 2)}h</td>
         <td style="${cell};text-align:right;color:var(${d.delta < -0.004 ? '--error' : '--success'})">${signedHours(d.delta)}</td>
         <td style="${cell}">${escapeHtml(tp('fmon_leave_at', {end: d.latest_end, start: d.start}))}</td>
         <td style="${cell}">${select(d.datum, 'work')}</td></tr>`}));
@@ -1326,7 +1326,7 @@ function formNetHours() {
 }
 
 function signedDelta(v) {
-    return Math.abs(v) < 0.005 ? '±0.00h' : signedHours(v);
+    return Math.abs(v) < 0.005 ? `±${nf(0)}h` : signedHours(v);
 }
 
 function isPlainImport(e) {
@@ -1378,7 +1378,7 @@ function flexAfterForm() {
 
 function flexReason(r) {
     if (!r.counted) return t('fmon_reason_not_counted');
-    const params = {net: r.net.toFixed(2), basis: Number(r.basis).toFixed(2)};
+    const params = {net: nf(r.net, 2), basis: nf(r.basis, 2)};
     return tp(r.basisKind === 'soll' ? 'fmon_reason_soll' : 'fmon_reason_credited', params);
 }
 
@@ -1397,7 +1397,7 @@ function updateFlexPreview() {
 function renderFlexBalance(flex) {
     const box = document.getElementById('flex-balance-box');
     if (!box) return;
-    const fmt = v => (v > 0 ? '+' : '') + v.toFixed(2) + 'h';
+    const fmt = v => (v > 0 ? '+' : '') + nf(v, 2) + 'h';
     const parts = [];
     if (flex && typeof flex.current === 'number') parts.push(`${fmt(flex.current)}`);
     if (flex && typeof flex.total === 'number') parts.push(`Σ ${fmt(flex.total)}`);
@@ -1427,7 +1427,7 @@ function updateUI() {
     const displayQuartal = `Q${Math.ceil(displayMonthNum / 3)}/${displayYear}`;
 
     document.getElementById('display-month').textContent =
-        `${monthLabel(displayMonth)} ${displayYear} | ${t('quarter_word')}: ${displayQuartal} | ${t('month_quote')}: ${Number(data.individuelle_quote).toFixed(2)}% (${t('actual_short')}: ${actualRemoteQuota.toFixed(2)}%)`;
+        `${monthLabel(displayMonth)} ${displayYear} | ${t('quarter_word')}: ${displayQuartal} | ${t('month_quote')}: ${nf(data.individuelle_quote, 2)}% (${t('actual_short')}: ${nf(actualRemoteQuota, 2)}%)`;
 
     syncViewSelectors();
 
@@ -1443,9 +1443,9 @@ function updateUI() {
         }
     }
 
-    document.getElementById('display-soll').textContent = `${data.soll_stunden_gesamt.toFixed(2)}h`;
-    document.getElementById('display-max-remote').textContent = `${data.max_remote_stunden.toFixed(2)}h`;
-    document.getElementById('display-ist-remote').textContent = `${data.ist_remote_stunden_laufend.toFixed(2)}h`;
+    document.getElementById('display-soll').textContent = `${nf(data.soll_stunden_gesamt, 2)}h`;
+    document.getElementById('display-max-remote').textContent = `${nf(data.max_remote_stunden, 2)}h`;
+    document.getElementById('display-ist-remote').textContent = `${nf(data.ist_remote_stunden_laufend, 2)}h`;
     renderFlexBalance(trackerState && trackerState.gleitzeit_saldo);
     renderFlexMonitor();
     updateFlexPreview();
@@ -1453,7 +1453,7 @@ function updateUI() {
     const rawVerbleibend = (data.max_remote_stunden || 0) - (data.ist_remote_stunden_laufend || 0);
     const verbleibendEl = document.getElementById('display-verbleibend');
     const displayVerbleibend = Math.max(0, rawVerbleibend);
-    verbleibendEl.textContent = `${displayVerbleibend.toFixed(2)}h`;
+    verbleibendEl.textContent = `${nf(displayVerbleibend, 2)}h`;
 
     if (rawVerbleibend < 0) {
         verbleibendEl.className = 'kpi kpi-err';
@@ -1464,7 +1464,7 @@ function updateUI() {
     }
 
     const aktuelleQuote = data.max_remote_stunden > 0 ? (data.ist_remote_stunden_laufend / data.max_remote_stunden * 100) : 0;
-    document.getElementById('display-aktuelle-quote').textContent = `${aktuelleQuote.toFixed(2)}%`;
+    document.getElementById('display-aktuelle-quote').textContent = `${nf(aktuelleQuote, 2)}%`;
 
     document.getElementById('input-sollstunden').value = trackerState.soll_stunden_pro_tag;
     document.getElementById('input-quote').value = trackerState.individuelle_quote_prozent;
@@ -1505,7 +1505,7 @@ function updateUI() {
                             ${escapeHtml(r.startTime)} - ${escapeHtml(r.endTime)} (${t('pause_word')}: ${Number(r.pauseMinutes).toFixed(0)}min)
                         </p>
                         <p class="text-sm font-medium">
-                            ${t('remote_word')}: ${Number(r.remoteStundenHeute).toFixed(2)}h | ${t('total_word')}: ${Number(r.totalStundenHeute).toFixed(2)}h
+                            ${t('remote_word')}: ${nf(r.remoteStundenHeute, 2)}h | ${t('total_word')}: ${nf(r.totalStundenHeute, 2)}h
                         </p>
                         <p class="mt-1 flex flex-wrap gap-2">${locationBadge(r)}${r.source === 'pdf_import' ? `<span class="badge badge-info">📄 ${t('pdf_import_badge')}${r.edited ? ' · ' + t('edited_badge') : ''}</span>` : ''}</p>
                         ${r.pauseWarning && r.source !== 'pdf_import' ? `<p class="text-xs warn-text mt-1">⚠ ${escapeHtml(r.pauseWarning)}</p>` : ''}
@@ -1533,8 +1533,8 @@ function updateUI() {
             // Zeige Quartals-Quote nur wenn vorhanden
             const quartalQuoteHtml = m.quartal_quote !== undefined ? `
                 <p class="text-sm font-semibold accent mt-2 pt-2" style="border-top: 1px solid var(--border)">
-                    ${escapeHtml(m.quartal)}: ${t('quarter_quote')}: ${Number(m.quartal_quote).toFixed(2)}%
-                    (${Number(m.quartal_remote).toFixed(2)}h / ${Number(m.quartal_soll).toFixed(2)}h)
+                    ${escapeHtml(m.quartal)}: ${t('quarter_quote')}: ${nf(m.quartal_quote, 2)}%
+                    (${nf(m.quartal_remote, 2)}h / ${nf(m.quartal_soll, 2)}h)
                 </p>
             ` : '';
 
@@ -1546,14 +1546,14 @@ function updateUI() {
                     ${over ? `<span class="badge badge-over"><span aria-hidden="true">⚠</span> ${t('over_limit')}</span>` : ''}
                 </div>
                 <p class="text-sm muted">
-                    ${t('quote_word')}: ${Number(m.individuelle_quote).toFixed(2)}% |
-                    ${t('actual_remote_quota')}: ${Number(tatsaechlicheQuote).toFixed(2)}%
+                    ${t('quote_word')}: ${nf(m.individuelle_quote, 2)}% |
+                    ${t('actual_remote_quota')}: ${nf(tatsaechlicheQuote, 2)}%
                 </p>
                 <p class="text-sm">
-                    ${t('remote_word')}: ${Number(m.ist_remote_stunden_laufend).toFixed(2)}h / ${Number(m.max_remote_stunden).toFixed(2)}h
+                    ${t('remote_word')}: ${nf(m.ist_remote_stunden_laufend, 2)}h / ${nf(m.max_remote_stunden, 2)}h
                 </p>
                 <p class="text-sm">
-                    ${t('total_word')}: ${Number(m.ist_arbeitszeit_laufend).toFixed(2)}h / ${Number(m.soll_stunden_gesamt).toFixed(2)}h
+                    ${t('total_word')}: ${nf(m.ist_arbeitszeit_laufend, 2)}h / ${nf(m.soll_stunden_gesamt, 2)}h
                 </p>
                 ${quartalQuoteHtml}
                 <div class="mt-3">
@@ -1583,7 +1583,7 @@ function escapeHtml(v) {
 }
 
 function renderFinalReport(report) {
-    const f = v => Number(v).toFixed(2);
+    const f = v => nf(v, 2);
     if (!report.quarters.length) return `<p class="text-sm muted">${t('report_empty')}</p>`;
     const o = report.overall;
     const quarters = report.quarters.map(q => `
@@ -1616,9 +1616,15 @@ function renderFinalReport(report) {
         <p class="text-xs muted">${t('report_rule')}</p>`;
 }
 
+// A number for display: German decimal comma, English point ("41,50" / "41.50").
+function nf(v, digits = 2) {
+    const text = Number(v).toFixed(digits);
+    return currentLang() === 'de' ? text.replace('.', ',') : text;
+}
+
 function signedHours(v) {
     const n = Number(v);
-    return (n > 0 ? '+' : '') + n.toFixed(2) + 'h';
+    return (n > 0 ? '+' : '') + nf(n, 2) + 'h';
 }
 
 function flexBadge(status) {
@@ -1635,7 +1641,7 @@ function tp(key, params) {
 function adviceParams(params) {
     const out = {};
     Object.entries(params || {}).forEach(([k, v]) => {
-        out[k] = k === 'until' ? dateLabel(v) : (typeof v === 'number' ? String(Math.round(v * 100) / 100) : v);
+        out[k] = k === 'until' ? dateLabel(v) : (typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', currentLang() === 'de' ? ',' : '.') : v);
     });
     return out;
 }
@@ -1658,7 +1664,7 @@ function renderFlexAdvice(flex) {
 
 function renderFlexMonth(a) {
     if (!a || (!a.has_entries && !a.flex)) return `<p class="text-sm muted" data-fm-empty>${t('fm_no_data')}</p>`;
-    const f2 = v => Number(v).toFixed(2);
+    const f2 = v => nf(v, 2);
     const totals = a.totals, flex = a.flex || {};
     const fmLimit = (trackerState && trackerState.flex_monitor && trackerState.flex_monitor.limit) || 40;
     const dash = '–';
@@ -1740,7 +1746,7 @@ function renderFlexChart(flex) {
     if (hi === lo) hi = lo + step;
     const y = v => T + ph * (hi - v) / (hi - lo);
     const slot = pw / n, x = e => L + slot * (idx(e) - first + 0.5);
-    const fmtTick = v => (Number.isInteger(step) ? v.toFixed(0) : v.toFixed(1));
+    const fmtTick = v => (Number.isInteger(step) ? nf(v, 0) : nf(v, 1));
     const parts = [];
     const band = (from, to, color, kind) => {                      // from/to: balance values, drawn only inside the chart
         const a = Math.max(Math.min(from, to), lo), b = Math.min(Math.max(from, to), hi);

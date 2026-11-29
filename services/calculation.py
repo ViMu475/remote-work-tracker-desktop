@@ -146,7 +146,8 @@ def calculate_net_hours(start_time: str, end_time: str, pause_minutes: float):
     pause_warning_de = None
     pause_warning_en = None
     if statutory_pause > pause_hours:
-        pause_warning_de = f"WARNUNG (ArbZG): Pause ({pause_hours:.2f}h) < gesetzl. Minimum ({statutory_pause:.2f}h)!"
+        de = lambda hours: f'{hours:.2f}'.replace('.', ',')          # German decimal comma
+        pause_warning_de = f"WARNUNG (ArbZG): Pause ({de(pause_hours)}h) < gesetzl. Minimum ({de(statutory_pause)}h)!"
         pause_warning_en = f"WARNING (Working Hours Act): Break ({pause_hours:.2f}h) < legal minimum ({statutory_pause:.2f}h)!"
 
     return {

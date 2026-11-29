@@ -2,7 +2,9 @@
 """Privacy guard (GDPR): fails when the repository contains data that must stay on a private machine.
 
 The app processes working times of a real person. Time statements (PDF), screenshots, backups, the
-state file and the .env file therefore never belong into a Git repository.
+state file and the .env file therefore never belong into a Git repository. The only exception are the
+README screenshots in screenshots/ (fictional demo data, made with tools/screenshots/, reviewed by hand):
+PNG files named NN-name.png, at most 1 MB, directly in that folder.
 
   python tools/check_privacy.py [folder]     (default: the repository root)
 
@@ -20,6 +22,9 @@ import sys
 SKIP_DIRS = {'.git', 'venv', '.venv', '.venv-build', 'build', 'dist', 'node_modules', '__pycache__',
              '.pytest_cache', 'real_statements', '.idea'}
 SELF = {'check_privacy.py', 'test_repo_hygiene.py'}   # contain the patterns / sample strings on purpose
+DEMO_SCREENSHOT_DIR = 'screenshots/'                  # README images with fictional demo data only
+DEMO_SCREENSHOT_NAME = re.compile(r'^\d{2}-[a-z0-9-]+\.png$')
+MAX_DEMO_SCREENSHOT_BYTES = 1_000_000
 
 FORBIDDEN_SUFFIXES = {'.pdf', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff', '.webp', '.heic',
                       '.doc', '.docx', '.xls', '.xlsx', '.odt', '.ods', '.csv', '.db', '.sqlite', '.sqlite3',
@@ -57,6 +62,17 @@ def publishable_files(root):
     return [os.path.join(root, p) for p in out.decode('utf-8').split('\0') if p]
 
 
+def is_demo_screenshot(rel, path):
+    """A README screenshot with demo data: screenshots/NN-name.png, at most 1 MB."""
+    rel = rel.replace(os.sep, '/')
+    if not rel.startswith(DEMO_SCREENSHOT_DIR) or '/' in rel[len(DEMO_SCREENSHOT_DIR):]:
+        return False
+    try:
+        return bool(DEMO_SCREENSHOT_NAME.match(os.path.basename(rel))) and os.path.getsize(path) <= MAX_DEMO_SCREENSHOT_BYTES
+    except OSError:
+        return False
+
+
 def scan(root, paths=None):
     """Findings for every file below root, or only for `paths` (absolute paths)."""
     findings = []
@@ -64,6 +80,8 @@ def scan(root, paths=None):
         name = os.path.basename(path)
         rel = os.path.relpath(path, root)
         suffix = os.path.splitext(name)[1].lower()
+        if is_demo_screenshot(rel, path):
+            continue
         if suffix in FORBIDDEN_SUFFIXES or any(p.match(name) for p in FORBIDDEN_NAMES):
             findings.append((rel, 0, 'forbidden file type or name'))
             continue

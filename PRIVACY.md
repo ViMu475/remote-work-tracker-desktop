@@ -8,7 +8,7 @@ imported, names, addresses, personnel numbers and e-mail addresses). This reposi
 | Never commit | Why | Protection |
 |---|---|---|
 | Time statements and every other **PDF** (`*.pdf`) | contain private addresses and personal data | `.gitignore`, privacy guard |
-| Screenshots and images, CSV/Excel/Word exports | show real working times or addresses | `.gitignore`, privacy guard |
+| Screenshots and images, CSV/Excel/Word exports | show real working times or addresses | `.gitignore`, privacy guard (only exception: README images with fictional demo data in `screenshots/`, `NN-name.png`, at most 1 MB) |
 | `tracker_state*.json`, backups (`remote_tracker_backup*`, `daily_records_*`) | the person's working times | `.gitignore`, privacy guard |
 | `.env` (contains `GOOGLE_API_KEY`) | secret | `.gitignore`, privacy guard |
 | Private documentation (`docs/`), `.mcp.json` | local paths, user names, PDFs | `.gitignore` |
