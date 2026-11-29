@@ -1,0 +1,145 @@
+"""Takes the German feature screenshots of the desktop app with the FICTIONAL demo data.
+
+Needs Playwright with Firefox (any Python that has it) and the app's venv:
+
+    venv/bin/python tools/screenshots/make_demo.py /tmp/demo/demo.json
+    venv/bin/python tools/screenshots/make_statement.py /tmp/demo/TimeStatement_20301101_20301122.pdf
+    python3 tools/screenshots/take_shots.py <app-dir> <venv-python> /tmp/demo <out-dir>
+
+The app runs on its own port with the clock frozen at 25.11.2030 (serve_demo.py) and a copy of the demo state.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+APP_DIR, APP_PY, DEMO_DIR, OUT = sys.argv[1:5]
+PORT = 5095
+BASE = f'http://127.0.0.1:{PORT}'
+os.makedirs(OUT, exist_ok=True)
+state = os.path.join(DEMO_DIR, 'run-state.json')
+shutil.copyfile(os.path.join(DEMO_DIR, 'demo.json'), state)        # the demo file itself stays untouched
+
+env = dict(os.environ, PORT=str(PORT), RW_DATA_FILE=state)
+env.pop('PYTHONHOME', None)
+env.pop('PYTHONPATH', None)
+server = subprocess.Popen([APP_PY, os.path.join(APP_DIR, 'tools', 'screenshots', 'serve_demo.py')], cwd=APP_DIR, env=env,
+                          stdout=open(os.path.join(DEMO_DIR, 'serve.log'), 'w'), stderr=subprocess.STDOUT)
+shots = []
+
+
+def save(page_or_locator, name, **kw):
+    path = os.path.join(OUT, name)
+    page_or_locator.screenshot(path=path, **kw)
+    shots.append(name)
+
+
+def to_top(page, selector, margin=60):
+    """Scrolls so that `selector` is near the top of the window (clips are relative to the window)."""
+    page.evaluate('([sel, m]) => { const el = document.querySelector(sel); window.scrollBy(0, el.getBoundingClientRect().top - m); }',
+                  [selector, margin])
+    page.wait_for_timeout(200)
+
+
+def union(page, first, last, pad=12):
+    """Clip from the top of `first` to the bottom of `last` (selectors), full section width."""
+    to_top(page, first)
+    a, b = page.locator(first).bounding_box(), page.locator(last).bounding_box()
+    sec = page.locator('#flex-monitor-section').bounding_box()
+    return {'x': sec['x'], 'y': a['y'] - pad, 'width': sec['width'], 'height': b['y'] + b['height'] - a['y'] + 2 * pad}
+
+
+try:
+    for _ in range(80):
+        try:
+            urllib.request.urlopen(BASE, timeout=1)
+            break
+        except Exception:
+            time.sleep(0.25)
+    with sync_playwright() as p:
+        german = dict(os.environ, LANG='de_DE.UTF-8', LC_ALL='de_DE.UTF-8', LANGUAGE='de')   # date/time fields like in Germany
+        browser = p.firefox.launch(env=german, firefox_user_prefs={'intl.accept_languages': 'de-DE, de',
+                                                                   'intl.locale.requested': 'de-DE',
+                                                                   'intl.regional_prefs.use_os_locales': True})
+        page = browser.new_page(viewport={'width': 1100, 'height': 1400}, device_scale_factor=2, locale='de-DE',
+                                timezone_id='Europe/Berlin')
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(BASE)
+        page.wait_for_selector('[data-fmon="current"]')
+        page.wait_for_timeout(500)
+
+        # 1 overview: title bar and month overview
+        overview = page.locator('section[aria-labelledby="overview-title"]').bounding_box()
+        save(page, '01-uebersicht.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
+
+        # 2 flextime monitor: tile, breakdown, notice
+        if page.locator('[data-fmon="changes"]').count():
+            page.locator('[data-fmon="changes"]').evaluate('d => d.open = false')
+        save(page, '02-gleitzeit.png', clip=union(page, '#flex-monitor-title', '[data-fmon="must-inform"]'))
+
+        # 3 plan
+        save(page, '03-plan.png', clip=union(page, '#flex-monitor h3', '[data-fmon="flex-alt"]', pad=6))
+
+        # 4 entry form with preview (not saved)
+        page.fill('#input-date', '2030-11-25')
+        page.fill('#input-start', '08:00')
+        page.fill('#input-end', '15:30')
+        page.fill('#input-pause', '30')
+        page.select_option('#input-location', 'mixed')
+        page.fill('#input-remote', '3')
+        page.dispatch_event('#input-end', 'input')
+        page.wait_for_timeout(300)
+        save(page.locator('section[aria-labelledby="log-title"]'), '04-eintrag.png')
+
+        # 7 day history (top of the list)
+        to_top(page, 'section[aria-labelledby="day-history-title"]', margin=10)
+        hist = page.locator('section[aria-labelledby="day-history-title"]').bounding_box()
+        save(page, '07-historie.png', clip={'x': hist['x'], 'y': hist['y'], 'width': hist['width'], 'height': 560})
+
+        # 5 statement import preview
+        page.add_style_tag(content='#pdf-file-input::file-selector-button { display: none; }')   # browser's own label
+        page.evaluate("openDialog('pdf-import-modal')")
+        page.set_input_files('#pdf-file-input', os.path.join(DEMO_DIR, 'TimeStatement_20301101_20301122.pdf'))
+        page.click('#pdf-analyze-btn')
+        page.wait_for_selector('#pdf-import-btn', state='visible')
+        page.wait_for_timeout(400)
+        page.locator('.toast').evaluate_all('ts => ts.forEach(t => t.remove())')     # server message is English
+        save(page.locator('#pdf-import-modal'), '05-import.png')
+        page.evaluate("document.getElementById('pdf-import-modal').close()")
+
+        # 6 flextime trend with zones and advice
+        page.evaluate('handleFlexChart()')
+        page.wait_for_selector('#flex-chart-modal[open] [data-flex-chart]')
+        page.wait_for_timeout(500)
+        modal = page.locator('#flex-chart-modal')
+        top = modal.bounding_box()
+        month = page.locator('#flex-chart-modal h3').nth(1).bounding_box()          # up to the month analysis
+        save(page, '06-verlauf.png', clip={'x': top['x'], 'y': top['y'], 'width': top['width'],
+                                           'height': min(month['y'] - top['y'], top['height'])})
+        page.evaluate('closeFlexChart()')
+
+        # 8 quarter report
+        page.evaluate('handleFinalReport()')
+        page.wait_for_selector('#final-report-modal[open]')
+        page.wait_for_timeout(600)
+        save(page.locator('#final-report-modal'), '08-quartalsbericht.png')
+        page.evaluate("document.getElementById('final-report-modal').close()")
+
+        # 1 again in dark mode
+        page.evaluate('toggleDarkMode()')
+        page.wait_for_timeout(600)
+        page.evaluate('window.scrollTo(0, 0)')
+        save(page, '01-uebersicht-dunkel.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
+        save(page.locator('#flex-monitor-section'), '02-gleitzeit-dunkel.png')
+        browser.close()
+        if errors:
+            print('JavaScript-Fehler:', errors)
+finally:
+    server.terminate()
+    server.wait(timeout=10)
+print('Bilder:', ', '.join(shots))
