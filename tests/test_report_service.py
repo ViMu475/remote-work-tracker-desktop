@@ -70,3 +70,59 @@ class TestReportService:
         assert isinstance(result_many, bytes)
         assert result_many[:5] == b"%PDF-"
         assert len(result_many) > len(result_few)
+
+
+def test_the_german_monthly_report_uses_comma_and_german_dates():
+    import re
+    from services.report_service import _de, _de_date
+    assert (_de(8.25), _de(40.0, 0), _de_date('2030-11-04'), _de_date('kaputt')) == ('8,25', '40', '04.11.2030', 'kaputt')
+
+
+def test_the_day_list_shows_the_warning_in_the_page_language():
+    import os
+    js = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'js', 'app.js'), encoding='utf-8').read()
+    body = js[js.index('function pauseWarningText'):]
+    assert "currentLang() === 'en' ? rec.pauseWarningEn : rec.pauseWarningDe" in body[:body.index('\n}\n')]
+    assert 'escapeHtml(r.pauseWarning)' not in js
+
+
+def _pdf_text(data):
+    import io
+    import pdfplumber
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        return '\n'.join(page.extract_text() or '' for page in pdf.pages)
+
+
+MONTH = {'monat': 'November', 'jahr': 2030, 'soll_stunden_gesamt': 160.0, 'ist_arbeitszeit_laufend': 82.5,
+         'ist_remote_stunden_laufend': 24.25, 'individuelle_quote': 40.0, 'max_remote_stunden': 64.0}
+DAY = {'datum': '2030-11-04', 'startTime': '08:00', 'endTime': '16:45', 'pauseMinutes': 30,
+       'remoteStundenHeute': 8.25, 'totalStundenHeute': 8.25}
+
+
+def test_the_monthly_report_in_german():
+    text = _pdf_text(ReportService().generate_monthly_pdf(MONTH, [DAY], 'de'))
+    assert 'Monatsbericht November 2030' in text and 'Ist Remote: 24,25' in text
+    assert '04.11.2030: 08:00-16:45 Pause 30 min | Remote 8,25h | Gesamt 8,25h' in text
+
+
+def test_the_monthly_report_in_english():
+    text = _pdf_text(ReportService().generate_monthly_pdf(dict(MONTH, monat='März'), [DAY], 'en'))
+    assert 'Monthly report March 2030' in text and 'Actual remote: 24.25' in text and 'Individual quota: 40%' in text
+    assert '04/11/2030: 08:00-16:45 break 30 min | remote 8.25h | total 8.25h' in text
+    assert 'Monatsbericht' not in text and 'Tägliche' not in text
+
+
+def test_the_file_name_follows_the_language():
+    from services.report_service import report_filename
+    assert report_filename('März', 2030, 'de') == 'Monatsbericht_März_2030.pdf'
+    assert report_filename('März', 2030, 'en') == 'Monthly_report_March_2030.pdf'
+
+
+def test_the_route_uses_the_language_of_the_app(client):
+    client.post('/api/language', json={'language': 'en'})
+    resp = client.get('/api/report/monthly_pdf')
+    assert resp.status_code == 200 and 'Monthly_report_March_2026.pdf' in resp.headers['Content-Disposition']
+    assert 'Monthly report March 2026' in _pdf_text(resp.data)
+    client.post('/api/language', json={'language': 'de'})
+    resp = client.get('/api/report/monthly_pdf')
+    assert 'Monatsbericht_März_2026.pdf' in resp.headers['Content-Disposition']

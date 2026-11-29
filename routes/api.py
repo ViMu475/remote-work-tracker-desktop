@@ -20,7 +20,7 @@ from services.calculation import (
     get_quartal_for_month
 )
 from services.pdf_service import PDFService
-from services.report_service import ReportService
+from services.report_service import ReportService, report_filename
 from services import flex_analysis, flex_monitor, flex_service
 from services.final_report import build_final_report, normalize_history, sort_history
 from services.statement_import import (
@@ -912,8 +912,9 @@ def monthly_pdf():
         return jsonify({'success': False, 'message': 'Monat/Jahr nicht gefunden'}), 404
 
     try:
-        pdf = report_service.generate_monthly_pdf(month_data, day_records)
-        filename = f"Monatsbericht_{target_month}_{target_year}.pdf"
+        language = state.get('language', 'de')
+        pdf = report_service.generate_monthly_pdf(month_data, day_records, language)
+        filename = report_filename(target_month, target_year, language)
         return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename={filename}'})
     except Exception as e:
         return jsonify({'success': False, 'message': f'PDF generation failed: {str(e)}'}), 500

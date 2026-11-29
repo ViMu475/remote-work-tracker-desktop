@@ -1,26 +1,78 @@
 import io
+
+from config import Config
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas as pdf_canvas
 
+MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+             'November', 'December']
+TEXTS = {
+    'de': {'title': 'Monatsbericht {month} {year}', 'soll': 'Soll-Stunden gesamt', 'ist': 'Ist Arbeitszeit',
+           'remote': 'Ist Remote', 'quote': 'Individuelle Quote', 'max': 'Max Remote', 'days': 'Tägliche Einträge:',
+           'line': '{date}: {start}-{end} Pause {pause} min | Remote {remote}h | Gesamt {total}h',
+           'file': 'Monatsbericht_{month}_{year}.pdf'},
+    'en': {'title': 'Monthly report {month} {year}', 'soll': 'Target hours', 'ist': 'Actual working time',
+           'remote': 'Actual remote', 'quote': 'Individual quota', 'max': 'Max remote', 'days': 'Daily entries:',
+           'line': '{date}: {start}-{end} break {pause} min | remote {remote}h | total {total}h',
+           'file': 'Monthly_report_{month}_{year}.pdf'},
+}
+
+
+def _de(value, digits=2):
+    """A number in German format ("8,25")."""
+    return f'{value:.{digits}f}'.replace('.', ',')
+
+
+def _de_date(iso):
+    """An ISO date in German format ("04.11.2030"); anything else unchanged."""
+    parts = str(iso).split('-')
+    return f'{parts[2]}.{parts[1]}.{parts[0]}' if len(parts) == 3 else str(iso)
+
+
+def _number(value, language, digits=2):
+    return _de(value, digits) if language == 'de' else f'{value:.{digits}f}'
+
+
+def _date(iso, language):
+    """04.11.2030 in German, 04/11/2030 in English."""
+    german = _de_date(iso)
+    return german if language == 'de' else german.replace('.', '/')
+
+
+def month_label(month_name, language):
+    """The month (stored with its German name) in the report language."""
+    if language == 'en' and month_name in Config.MONATS_NUMMERN:
+        return MONTHS_EN[Config.MONATS_NUMMERN[month_name] - 1]
+    return month_name
+
+
+def report_filename(month_name, year, language='de'):
+    language = language if language in TEXTS else 'de'
+    return TEXTS[language]['file'].format(month=month_label(month_name, language), year=year)
+
+
 class ReportService:
-    def generate_monthly_pdf(self, month_data, day_records):
+    def generate_monthly_pdf(self, month_data, day_records, language='de'):
+        """The monthly report as PDF bytes, in German (comma, 04.11.2030) or English (point, 04/11/2030)."""
+        language = language if language in TEXTS else 'de'
+        tx = TEXTS[language]
         buffer = io.BytesIO()
         c = pdf_canvas.Canvas(buffer, pagesize=A4)
         width, height = A4
 
         y = height - 2*cm
         c.setFont("Helvetica-Bold", 16)
-        c.drawString(2*cm, y, f"Monatsbericht {month_data['monat']} {month_data['jahr']}")
+        c.drawString(2*cm, y, tx['title'].format(month=month_label(month_data['monat'], language), year=month_data['jahr']))
         y -= 1*cm
 
         c.setFont("Helvetica", 11)
         lines = [
-            f"Soll-Stunden gesamt: {month_data['soll_stunden_gesamt']:.2f}",
-            f"Ist Arbeitszeit: {month_data['ist_arbeitszeit_laufend']:.2f}",
-            f"Ist Remote: {month_data['ist_remote_stunden_laufend']:.2f}",
-            f"Individuelle Quote: {month_data['individuelle_quote']:.0f}%",
-            f"Max Remote: {month_data['max_remote_stunden']:.2f}",
+            f"{tx['soll']}: {_number(month_data['soll_stunden_gesamt'], language)}",
+            f"{tx['ist']}: {_number(month_data['ist_arbeitszeit_laufend'], language)}",
+            f"{tx['remote']}: {_number(month_data['ist_remote_stunden_laufend'], language)}",
+            f"{tx['quote']}: {_number(month_data['individuelle_quote'], language, 0)}%",
+            f"{tx['max']}: {_number(month_data['max_remote_stunden'], language)}",
         ]
         for line in lines:
             c.drawString(2*cm, y, line)
@@ -29,11 +81,14 @@ class ReportService:
         if day_records:
             y -= 0.5*cm
             c.setFont("Helvetica-Bold", 12)
-            c.drawString(2*cm, y, "Tägliche Einträge:")
+            c.drawString(2*cm, y, tx['days'])
             y -= 0.6*cm
             c.setFont("Helvetica", 9)
             for r in day_records:
-                line = f"{r['datum']}: {r['startTime']}-{r['endTime']} Pause {r['pauseMinutes']}min | Remote {r['remoteStundenHeute']:.2f}h | Gesamt {r['totalStundenHeute']:.2f}h"
+                line = tx['line'].format(date=_date(r['datum'], language), start=r['startTime'], end=r['endTime'],
+                                         pause=_number(float(r['pauseMinutes']), language, 0),
+                                         remote=_number(r['remoteStundenHeute'], language),
+                                         total=_number(r['totalStundenHeute'], language))
                 c.drawString(2*cm, y, line[:120])
                 y -= 0.5*cm
                 if y < 2*cm:

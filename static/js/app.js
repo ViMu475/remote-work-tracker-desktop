@@ -1508,7 +1508,7 @@ function updateUI() {
                             ${t('remote_word')}: ${nf(r.remoteStundenHeute, 2)}h | ${t('total_word')}: ${nf(r.totalStundenHeute, 2)}h
                         </p>
                         <p class="mt-1 flex flex-wrap gap-2">${locationBadge(r)}${r.source === 'pdf_import' ? `<span class="badge badge-info">📄 ${t('pdf_import_badge')}${r.edited ? ' · ' + t('edited_badge') : ''}</span>` : ''}</p>
-                        ${r.pauseWarning && r.source !== 'pdf_import' ? `<p class="text-xs warn-text mt-1">⚠ ${escapeHtml(r.pauseWarning)}</p>` : ''}
+                        ${pauseWarningText(r) && r.source !== 'pdf_import' ? `<p class="text-xs warn-text mt-1">⚠ ${escapeHtml(pauseWarningText(r))}</p>` : ''}
                     </div>
                     <div class="flex items-center gap-3">
                         <button type="button" onclick="handleEdit('${rid}')" class="btn btn-warning btn-sm">${t('edit')}</button>
@@ -1620,6 +1620,11 @@ function renderFinalReport(report) {
 function nf(v, digits = 2) {
     const text = Number(v).toFixed(digits);
     return currentLang() === 'de' ? text.replace('.', ',') : text;
+}
+
+// The break warning of an entry in the language of the page (older entries only have the German one).
+function pauseWarningText(rec) {
+    return (currentLang() === 'en' ? rec.pauseWarningEn : rec.pauseWarningDe) || rec.pauseWarning || '';
 }
 
 function signedHours(v) {
