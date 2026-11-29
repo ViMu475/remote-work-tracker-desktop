@@ -1187,7 +1187,7 @@ function flexKpiClass(status) {
 
 function shortDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-    return m ? `${m[3]}.${m[2]}.` : (iso || '');
+    return m ? (currentLang() === 'de' ? `${m[3]}.${m[2]}.` : `${m[3]}/${m[2]}`) : (iso || '');
 }
 
 function flexMonitor() {

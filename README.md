@@ -11,11 +11,11 @@ Sister project (Android and iOS, Kotlin Multiplatform): [remote-quota-iOSApp](ht
 
 Fictional demo data (November 2030), made with `tools/screenshots/` (see its README).
 
-| Remote-Quote auf einen Blick | Gleitzeit überwacht, Plan bis Monatsende |
+| Remote quota at a glance | Flextime monitor with a plan for the rest of the month |
 |---|---|
-| ![Monatsübersicht mit verbleibenden Remote-Stunden](screenshots/01-uebersicht.png) | ![Gleitzeit-Überwachung: rot über 40 h, Hinweis an den Vorgesetzten, Plan mit spätestem Feierabend](screenshots/02-gleitzeit-und-plan.png) |
-| **Eintragen mit Live-Vorschau** | **Gleitzeit-Verlauf mit Grenzen und Empfehlungen** |
-| ![Eintrag Remote/Büro/Gemischt mit Vorschau der Gleitzeit](screenshots/03-eintrag-mit-vorschau.png) | ![Gleitzeit-Verlauf mit den Zonen 35/40/60 h](screenshots/04-gleitzeit-verlauf.png) |
+| ![Month overview with the remaining remote hours](screenshots/01-overview.png) | ![Flextime monitor: red above 40 h, notice to inform the supervisor, plan with the latest time to leave](screenshots/02-flextime-and-plan.png) |
+| **Logging with a live preview** | **Flextime trend with limits and recommendations** |
+| ![New entry (remote, office or mixed) with the flextime preview](screenshots/03-new-entry-with-preview.png) | ![Flextime trend with the 35/40/60 h zones](screenshots/04-flextime-trend.png) |
 
 ## How to get the program for each platform
 

@@ -4,7 +4,9 @@ Needs Playwright with Firefox (any Python that has it) and the app's venv:
 
     venv/bin/python tools/screenshots/make_demo.py /tmp/demo/demo.json
     venv/bin/python tools/screenshots/make_statement.py /tmp/demo/TimeStatement_20301101_20301122.pdf
-    python3 tools/screenshots/take_shots.py <app-dir> <venv-python> /tmp/demo <out-dir>
+    python3 tools/screenshots/take_shots.py <app-dir> <venv-python> /tmp/demo <out-dir> [de|en]
+
+The last argument is the language of the app and of the file names (default de; the README uses en).
 
 The app runs on its own port with the clock frozen at 25.11.2030 (serve_demo.py) and a copy of the demo state.
 """
@@ -18,6 +20,15 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 APP_DIR, APP_PY, DEMO_DIR, OUT = sys.argv[1:5]
+LANG = sys.argv[5] if len(sys.argv) > 5 else 'de'
+NAMES = {
+    'de': {'overview': '01-uebersicht', 'flex': '02-gleitzeit', 'plan': '03-plan', 'entry': '04-eintrag',
+           'import': '05-import', 'trend': '06-verlauf', 'history': '07-historie', 'report': '08-quartalsbericht',
+           'dark': 'dunkel'},
+    'en': {'overview': '01-overview', 'flex': '02-flextime', 'plan': '03-plan', 'entry': '04-new-entry',
+           'import': '05-statement-import', 'trend': '06-flextime-trend', 'history': '07-day-history',
+           'report': '08-quarter-report', 'dark': 'dark'},
+}[LANG]
 PORT = 5095
 BASE = f'http://127.0.0.1:{PORT}'
 os.makedirs(OUT, exist_ok=True)
@@ -33,6 +44,8 @@ shots = []
 
 
 def save(page_or_locator, name, **kw):
+    key, _, suffix = name[:-4].partition(':')                     # 'overview' or 'overview:dark'
+    name = NAMES[key] + (f'-{NAMES[suffix]}' if suffix else '') + '.png'
     path = os.path.join(OUT, name)
     page_or_locator.screenshot(path=path, **kw)
     shots.append(name)
@@ -61,12 +74,16 @@ try:
         except Exception:
             time.sleep(0.25)
     with sync_playwright() as p:
-        german = dict(os.environ, LANG='de_DE.UTF-8', LC_ALL='de_DE.UTF-8', LANGUAGE='de')   # date/time fields like in Germany
-        browser = p.firefox.launch(env=german, firefox_user_prefs={'intl.accept_languages': 'de-DE, de',
-                                                                   'intl.locale.requested': 'de-DE',
-                                                                   'intl.regional_prefs.use_os_locales': True})
-        page = browser.new_page(viewport={'width': 1100, 'height': 1400}, device_scale_factor=2, locale='de-DE',
+        locale = {'de': 'de-DE', 'en': 'en-GB'}[LANG]                 # date/time fields in the matching format
+        system = {'de': 'de_DE.UTF-8', 'en': 'en_GB.UTF-8'}[LANG]
+        env_lang = dict(os.environ, LANG=system, LC_ALL=system, LANGUAGE=LANG)
+        browser = p.firefox.launch(env=env_lang, firefox_user_prefs={'intl.accept_languages': f'{locale}, {LANG}',
+                                                                     'intl.locale.requested': locale,
+                                                                     'intl.regional_prefs.use_os_locales': True})
+        page = browser.new_page(viewport={'width': 1100, 'height': 1400}, device_scale_factor=2, locale=locale,
                                 timezone_id='Europe/Berlin')
+        urllib.request.urlopen(urllib.request.Request(BASE + '/api/language', data=f'{{"language": "{LANG}"}}'.encode(),
+                                                      headers={'Content-Type': 'application/json'}))
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(BASE)
@@ -75,15 +92,15 @@ try:
 
         # 1 overview: title bar and month overview
         overview = page.locator('section[aria-labelledby="overview-title"]').bounding_box()
-        save(page, '01-uebersicht.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
+        save(page, 'overview.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
 
         # 2 flextime monitor: tile, breakdown, notice
         if page.locator('[data-fmon="changes"]').count():
             page.locator('[data-fmon="changes"]').evaluate('d => d.open = false')
-        save(page, '02-gleitzeit.png', clip=union(page, '#flex-monitor-title', '[data-fmon="must-inform"]'))
+        save(page, 'flex.png', clip=union(page, '#flex-monitor-title', '[data-fmon="must-inform"]'))
 
         # 3 plan
-        save(page, '03-plan.png', clip=union(page, '#flex-monitor h3', '[data-fmon="flex-alt"]', pad=6))
+        save(page, 'plan.png', clip=union(page, '#flex-monitor h3', '[data-fmon="flex-alt"]', pad=6))
 
         # 4 entry form with preview (not saved)
         page.fill('#input-date', '2030-11-25')
@@ -94,12 +111,12 @@ try:
         page.fill('#input-remote', '3')
         page.dispatch_event('#input-end', 'input')
         page.wait_for_timeout(300)
-        save(page.locator('section[aria-labelledby="log-title"]'), '04-eintrag.png')
+        save(page.locator('section[aria-labelledby="log-title"]'), 'entry.png')
 
         # 7 day history (top of the list)
         to_top(page, 'section[aria-labelledby="day-history-title"]', margin=10)
         hist = page.locator('section[aria-labelledby="day-history-title"]').bounding_box()
-        save(page, '07-historie.png', clip={'x': hist['x'], 'y': hist['y'], 'width': hist['width'], 'height': 560})
+        save(page, 'history.png', clip={'x': hist['x'], 'y': hist['y'], 'width': hist['width'], 'height': 560})
 
         # 5 statement import preview
         page.add_style_tag(content='#pdf-file-input::file-selector-button { display: none; }')   # browser's own label
@@ -108,8 +125,8 @@ try:
         page.click('#pdf-analyze-btn')
         page.wait_for_selector('#pdf-import-btn', state='visible')
         page.wait_for_timeout(400)
-        page.locator('.toast').evaluate_all('ts => ts.forEach(t => t.remove())')     # server message is English
-        save(page.locator('#pdf-import-modal'), '05-import.png')
+        page.locator('.toast').evaluate_all('ts => ts.forEach(t => t.remove())')     # keep the dialog clean
+        save(page.locator('#pdf-import-modal'), 'import.png')
         page.evaluate("document.getElementById('pdf-import-modal').close()")
 
         # 6 flextime trend with zones and advice
@@ -119,7 +136,7 @@ try:
         modal = page.locator('#flex-chart-modal')
         top = modal.bounding_box()
         month = page.locator('#flex-chart-modal h3').nth(1).bounding_box()          # up to the month analysis
-        save(page, '06-verlauf.png', clip={'x': top['x'], 'y': top['y'], 'width': top['width'],
+        save(page, 'trend.png', clip={'x': top['x'], 'y': top['y'], 'width': top['width'],
                                            'height': min(month['y'] - top['y'], top['height'])})
         page.evaluate('closeFlexChart()')
 
@@ -127,15 +144,15 @@ try:
         page.evaluate('handleFinalReport()')
         page.wait_for_selector('#final-report-modal[open]')
         page.wait_for_timeout(600)
-        save(page.locator('#final-report-modal'), '08-quartalsbericht.png')
+        save(page.locator('#final-report-modal'), 'report.png')
         page.evaluate("document.getElementById('final-report-modal').close()")
 
         # 1 again in dark mode
         page.evaluate('toggleDarkMode()')
         page.wait_for_timeout(600)
         page.evaluate('window.scrollTo(0, 0)')
-        save(page, '01-uebersicht-dunkel.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
-        save(page.locator('#flex-monitor-section'), '02-gleitzeit-dunkel.png')
+        save(page, 'overview:dark.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
+        save(page.locator('#flex-monitor-section'), 'flex:dark.png')
         browser.close()
         if errors:
             print('JavaScript-Fehler:', errors)
