@@ -6,8 +6,9 @@ signs of overtime (days above 10 hours, work before 06:00 or after 20:00, work o
 It is shown next to the numbers of the statement (balance at the start / end of the month, change in the month),
 because the statement also counts absences that are not in the daily records.
 
-The proposals follow the rules of the employee portal: above 40 hours of flextime the balance is yellow,
-above 60 hours red (the hours above 60 are cut off at the end of the month). They only suggest, nothing is changed.
+The proposals follow the limits in services/flex_service.py: at the end of a month the balance must not be above
+40 hours (red; the supervisor has to be informed), from 35 hours on it is yellow, hours above
+60 are cut off at the end of the month. They only suggest, nothing is changed.
 """
 import calendar
 from datetime import date, timedelta
@@ -19,8 +20,7 @@ from services.calculation import SPECIAL_DAY_FACTOR
 LONG_DAY_HOURS = 10.0
 EARLIEST_START = 6 * 60          # work before 06:00 does not count
 LATEST_END = 20 * 60             # work after 20:00 does not count
-TARGET_BUFFER = 30.0             # comfortable level below the yellow limit, the goal of the proposals
-HIGH_FROM = 50.0                 # from here on the proposals are urgent
+TARGET_BUFFER = 30.0             # comfortable level below the limit, the goal of the proposals
 MIN_HORIZON_WORKDAYS = 5         # fewer working days left in the month: plan until the end of the next month
 TREND_MONTHS = 3
 MIN_TREND_PER_MONTH = 0.5
@@ -187,31 +187,32 @@ def advice(state, today=None, entries=None, analysis=None):
     def add(code, priority, **params):
         items.append({'code': code, 'priority': priority, 'params': params})
 
-    if state_now == flex_service.RED_POS:
-        add('cap_cut', 'high', over=round(balance - flex_service.RED_LIMIT, 2), limit=flex_service.RED_LIMIT)
+    over_limit = balance > flex_service.LIMIT
+    if balance > flex_service.CAP_LIMIT:
+        add('cap_cut', 'high', over=round(balance - flex_service.CAP_LIMIT, 2), limit=flex_service.CAP_LIMIT)
     if balance > TARGET_BUFFER:
         need = round(balance - TARGET_BUFFER, 2)
-        priority = 'high' if (balance >= HIGH_FROM or state_now == flex_service.RED_POS) else 'medium'
-        if state_now in (flex_service.YELLOW_POS, flex_service.RED_POS):
-            add('reduce', priority, balance=balance, over=round(balance - flex_service.YELLOW_LIMIT, 2),
-                limit=flex_service.YELLOW_LIMIT, target=TARGET_BUFFER, need=need)
+        priority = 'high' if over_limit else 'medium'
+        if over_limit:
+            add('reduce', priority, balance=balance, over=round(balance - flex_service.LIMIT, 2),
+                limit=flex_service.LIMIT, target=TARGET_BUFFER, need=need)
         else:
-            add('near_limit', priority, balance=balance, to_limit=round(flex_service.YELLOW_LIMIT - balance, 2),
-                limit=flex_service.YELLOW_LIMIT, target=TARGET_BUFFER, need=need)
+            add('near_limit', priority, balance=balance, to_limit=round(flex_service.LIMIT - balance, 2),
+                limit=flex_service.LIMIT, target=TARGET_BUFFER, need=need)
         full = int(need // per_day)
         add('flex_days', priority, days=round(need / per_day, 1), full_days=full,
             rest=round(need - full * per_day, 2), soll=per_day)
         if plan_days:
             add('shorter_days', priority, per_day=round(need / len(plan_days), 2), workdays=len(plan_days),
                 until=plan_days[-1].isoformat())
-        if balance >= HIGH_FROM or state_now == flex_service.RED_POS:
-            add('approval', 'medium')
+        if over_limit:
+            add('approval', 'high', limit=flex_service.LIMIT)
         if trend is not None and trend > MIN_TREND_PER_MONTH:
             add('trend_up_over', 'medium', trend=trend)
     elif trend is not None and trend > MIN_TREND_PER_MONTH:
-        months = (flex_service.YELLOW_LIMIT - balance) / trend
+        months = (flex_service.LIMIT - balance) / trend
         if months <= MAX_TREND_WARNING_MONTHS:
-            add('trend_up', 'medium', trend=trend, months=round(months, 1), limit=flex_service.YELLOW_LIMIT)
+            add('trend_up', 'medium', trend=trend, months=round(months, 1), limit=flex_service.LIMIT)
 
     if balance > 10 and analysis and analysis.get('totals'):
         totals = analysis['totals']

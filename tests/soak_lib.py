@@ -93,6 +93,7 @@ class Model:
         self.quarter_years = set(quarter_years)
         self.entries = {}                  # (datum, start, end) -> (pause, remote, total)
         self.imported = set()              # keys of entries that came from a statement
+        self.edited = set()                # imported keys the user changed afterwards (a newer statement replaces them)
         self.history = []                  # dicts
         self.quote = 40.0
         self.soll_day = 8.0
@@ -101,17 +102,19 @@ class Model:
 
     # -- helpers ----------------------------------------------------
     def snapshot(self):
-        return copy.deepcopy((self.entries, self.history, self.quote, self.soll_day, self.view, self.imported))
+        return copy.deepcopy((self.entries, self.history, self.quote, self.soll_day, self.view, self.imported,
+                              self.edited))
 
     def restore(self, snap):
-        self.entries, self.history, self.quote, self.soll_day, self.view, self.imported = copy.deepcopy(snap)
+        (self.entries, self.history, self.quote, self.soll_day, self.view, self.imported,
+         self.edited) = copy.deepcopy(snap)
 
-    def overlaps(self, datum, start, end, ignore=None):
+    def overlaps(self, datum, start, end, ignore=None, only=None):
         a, b = mins(start), mins(end)
         if b < a:
             b += 1440
         for (d, s, e) in self.entries:
-            if d != datum or (s, e) == ignore:
+            if d != datum or (s, e) == ignore or (only is not None and (d, s, e) != only):
                 continue
             x, y = mins(s), mins(e)
             if y < x:
@@ -254,19 +257,39 @@ class Driver:
         for idxs in by_day.values():
             for i, p in zip(idxs, assign_statement_breaks([(sessions[i]['start_time'], sessions[i]['end_time']) for i in idxs])):
                 pauses[i] = p
+        added = set()
         for i, s in enumerate(sessions):
             d = datetime.date.fromisoformat(s['date'])
             key = (s['date'], s['start_time'], s['end_time'])
             valid_day = datetime.datetime(d.year, d.month, d.day) <= m.now and is_workday(d)
             again = key in m.entries and key in m.imported      # same statement loaded again: corrected in place
+            # an edited import that this session overlaps is replaced (the earliest if several)
+            victims = sorted((k for k in m.entries if k[0] == s['date'] and k in m.edited and k not in added
+                              and m.overlaps(s['date'], s['start_time'], s['end_time'], only=k)),
+                             key=lambda k: k[1])
+            victim = victims[0] if victims and not again else None
             if valid_day and again and not m.overlaps(s['date'], s['start_time'], s['end_time'], ignore=(s['start_time'], s['end_time'])):
                 total = net_hours(s['start_time'], s['end_time'], pauses[i])
                 m.entries[key] = (pauses[i], total if s['is_remote'] else 0.0, total)
+                m.edited.discard(key)
+                added.add(key)
+                updated += 1
+            elif valid_day and victim and not m.overlaps(s['date'], s['start_time'], s['end_time'], ignore=victim[1:]):
+                m.obs['Bearbeiteter Import durch neuen Nachweis ersetzt'] += 1
+                del m.entries[victim]
+                m.imported.discard(victim)
+                m.edited.discard(victim)
+                total = net_hours(s['start_time'], s['end_time'], pauses[i])
+                m.entries[key] = (pauses[i], total if s['is_remote'] else 0.0, total)
+                m.imported.add(key)
+                added.add(key)
                 updated += 1
             elif valid_day and not m.overlaps(s['date'], s['start_time'], s['end_time']):
                 total = net_hours(s['start_time'], s['end_time'], pauses[i])
                 m.entries[key] = (pauses[i], total if s['is_remote'] else 0.0, total)
                 m.imported.add(key)
+                m.edited.discard(key)                   # a fresh import is not edited
+                added.add(key)
                 accepted += 1
             else:
                 rejected += 1
@@ -299,6 +322,7 @@ class Driver:
         if ok:
             m.entries[(datum, start, end)] = (pause, total if remote is None else remote, total)
             m.imported.discard((datum, start, end))
+            m.edited.discard((datum, start, end))
         self.check(resp.get_json().get('state') if ok else self.get_state())
         return ok
 
@@ -308,6 +332,8 @@ class Driver:
         resp = self.call('delete', f'/api/delete/{eid}')
         self.expect(resp.status_code == 200, f'delete {key} -> {resp.status_code}')
         del self.model.entries[key]
+        self.model.imported.discard(key)
+        self.model.edited.discard(key)
         self.check(resp.get_json()['state'])
 
     def update_entry(self, key, delta_min):
@@ -329,6 +355,11 @@ class Driver:
             total = net_hours(start, new_end, pause)
             del m.entries[key]
             m.entries[(datum, start, new_end)] = (pause, total, total)
+            if key in m.imported:                 # an edited import stays an import, marked as edited
+                m.imported.discard(key)
+                m.edited.discard(key)
+                m.imported.add((datum, start, new_end))
+                m.edited.add((datum, start, new_end))
             self.check(resp.get_json()['state'])
         else:
             self.check(self.get_state())

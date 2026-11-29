@@ -1,0 +1,278 @@
+"""Where a day was worked (remote, office, mixed) and editing imported entries.
+
+All values are invented round numbers; the sample state is March 2026 (see conftest), the 2nd and
+3rd already hold entries, so these tests use 9 to 13 March.
+"""
+import os
+import re
+
+import pytest
+
+from routes.api import location_for
+
+
+def log(client, **fields):
+    body = {'datum': '2026-03-09', 'start': '08:00', 'end': '16:30', 'pause': 30}
+    body.update(fields)
+    return client.post('/api/protokoll', json=body)
+
+
+def entries(state, day):
+    return state['daily_records'].get(day, [])
+
+
+def month(state):
+    return state['current_month_data']
+
+
+def quota(state):
+    m = month(state)
+    return m['ist_remote_stunden_laufend'] / m['ist_arbeitszeit_laufend']
+
+
+def import_sessions(client, sessions):
+    resp = client.post('/api/pdf/import', json={'sessions': sessions})
+    assert resp.status_code == 200, resp.get_json()
+    return resp.get_json()
+
+
+def session(day, start, end, remote=True):
+    return {'date': day, 'start_time': start, 'end_time': end, 'is_remote': remote}
+
+
+# ── A: choosing the work location ────────────────────────────────────────
+
+class TestLocationOnEntry:
+    def test_office_day_counts_as_work_but_not_as_remote(self, client):
+        before = month(client.get('/api/state').get_json())
+        resp = log(client, location='office')
+        assert resp.status_code == 200, resp.get_json()
+        state = resp.get_json()['state']
+        entry, = entries(state, '2026-03-09')
+        assert (entry['location'], entry['remoteStundenHeute'], entry['totalStundenHeute']) == ('office', 0, 8.0)
+        assert month(state)['ist_remote_stunden_laufend'] == pytest.approx(before['ist_remote_stunden_laufend'])
+        assert month(state)['ist_arbeitszeit_laufend'] == pytest.approx(before['ist_arbeitszeit_laufend'] + 8.0)
+
+    def test_office_day_lowers_the_remote_quota(self, client):
+        before = quota(client.get('/api/state').get_json())
+        after = quota(log(client, location='office').get_json()['state'])
+        assert after < before
+
+    def test_remote_day_counts_fully_as_remote(self, client):
+        entry, = entries(log(client, location='remote').get_json()['state'], '2026-03-09')
+        assert (entry['location'], entry['remoteStundenHeute']) == ('remote', 8.0)
+
+    def test_remote_day_ignores_stray_hours(self, client):
+        entry, = entries(log(client, location='remote', remote='2').get_json()['state'], '2026-03-09')
+        assert entry['remoteStundenHeute'] == 8.0
+
+    def test_office_day_ignores_stray_hours(self, client):
+        entry, = entries(log(client, location='office', remote='2').get_json()['state'], '2026-03-09')
+        assert entry['remoteStundenHeute'] == 0
+
+    def test_mixed_day_takes_the_remote_hours(self, client):
+        entry, = entries(log(client, location='mixed', remote='3').get_json()['state'], '2026-03-09')
+        assert (entry['location'], entry['remoteStundenHeute'], entry['totalStundenHeute']) == ('mixed', 3.0, 8.0)
+
+    def test_mixed_day_without_hours_is_rejected(self, client):
+        resp = log(client, location='mixed', remote='')
+        assert resp.status_code == 400
+        assert 'gemischt' in resp.get_json()['message'].lower()
+
+    def test_mixed_day_with_more_remote_than_net_is_rejected(self, client):
+        assert log(client, location='mixed', remote='9').status_code == 400
+
+    def test_mixed_day_with_negative_hours_is_rejected(self, client):
+        assert log(client, location='mixed', remote='-1').status_code == 400
+
+    def test_mixed_day_with_all_or_no_hours_gets_the_matching_location(self, client):
+        state = log(client, location='mixed', remote='8').get_json()['state']
+        assert entries(state, '2026-03-09')[0]['location'] == 'remote'
+        state = log(client, datum='2026-03-10', location='mixed', remote='0').get_json()['state']
+        assert entries(state, '2026-03-10')[0]['location'] == 'office'
+
+    @pytest.mark.parametrize('bad', ['home', 'REMOTE', 1, ['office'], {'x': 1}])
+    def test_unknown_location_is_rejected(self, client, bad):
+        resp = log(client, location=bad)
+        assert resp.status_code == 400
+        assert entries(client.get('/api/state').get_json(), '2026-03-09') == []
+
+    def test_rejected_entry_changes_nothing(self, client):
+        before = client.get('/api/state').get_json()
+        log(client, location='mixed', remote='')
+        assert client.get('/api/state').get_json()['daily_records'] == before['daily_records']
+
+
+class TestOlderClientsWithoutLocation:
+    """Requests from before the location field (empty hours = whole day remote) keep working."""
+
+    def test_empty_hours_mean_remote(self, client):
+        entry, = entries(log(client, remote='').get_json()['state'], '2026-03-09')
+        assert (entry['remoteStundenHeute'], entry['location']) == (8.0, 'remote')
+
+    def test_zero_hours_mean_office(self, client):
+        entry, = entries(log(client, remote='0').get_json()['state'], '2026-03-09')
+        assert (entry['remoteStundenHeute'], entry['location']) == (0, 'office')
+
+    def test_some_hours_mean_mixed(self, client):
+        entry, = entries(log(client, remote='4').get_json()['state'], '2026-03-09')
+        assert (entry['remoteStundenHeute'], entry['location']) == (4.0, 'mixed')
+
+
+@pytest.mark.parametrize('remote,total,want', [
+    (8, 8, 'remote'), (0, 8, 'office'), (3, 8, 'mixed'), (0, 0, 'remote'), (7.999, 8, 'remote'),
+])
+def test_location_follows_from_the_hours(remote, total, want):
+    assert location_for(remote, total) == want
+
+
+class TestChangingTheLocation:
+    def test_office_entry_can_be_changed_to_remote(self, client):
+        entry, = entries(log(client, location='office').get_json()['state'], '2026-03-09')
+        resp = client.put(f"/api/update/{entry['id']}", json={
+            'datum': '2026-03-09', 'start': '08:00', 'end': '16:30', 'pause': 30, 'location': 'remote'})
+        assert resp.status_code == 200, resp.get_json()
+        updated, = entries(resp.get_json()['state'], '2026-03-09')
+        assert (updated['location'], updated['remoteStundenHeute']) == ('remote', 8.0)
+
+    def test_remote_entry_can_be_changed_to_mixed(self, client):
+        entry, = entries(log(client, location='remote').get_json()['state'], '2026-03-09')
+        resp = client.put(f"/api/update/{entry['id']}", json={
+            'datum': '2026-03-09', 'start': '08:00', 'end': '16:30', 'pause': 30, 'location': 'mixed', 'remote': '2'})
+        updated, = entries(resp.get_json()['state'], '2026-03-09')
+        assert (updated['location'], updated['remoteStundenHeute']) == ('mixed', 2.0)
+
+    def test_invalid_location_on_update_keeps_the_entry(self, client):
+        entry, = entries(log(client, location='office').get_json()['state'], '2026-03-09')
+        resp = client.put(f"/api/update/{entry['id']}", json={
+            'datum': '2026-03-09', 'start': '08:00', 'end': '16:30', 'pause': 30, 'location': 'moon'})
+        assert resp.status_code == 400
+        kept, = entries(client.get('/api/state').get_json(), '2026-03-09')
+        assert kept == entry
+
+
+class TestImportedLocation:
+    def test_statement_sessions_carry_their_location(self, client):
+        state = import_sessions(client, [session('2026-03-09', '08:00', '16:30', remote=True),
+                                         session('2026-03-10', '08:00', '16:30', remote=False)])['state']
+        assert entries(state, '2026-03-09')[0]['location'] == 'remote'
+        assert entries(state, '2026-03-10')[0]['location'] == 'office'
+        assert entries(state, '2026-03-10')[0]['remoteStundenHeute'] == 0
+
+
+# ── D: editing an imported entry ─────────────────────────────────────────
+
+def edit(client, entry, **fields):
+    body = {'datum': entry['datum'], 'start': entry['startTime'], 'end': entry['endTime'],
+            'pause': entry['pauseMinutes'], 'location': entry.get('location', 'remote')}
+    body.update(fields)
+    resp = client.put(f"/api/update/{entry['id']}", json=body)
+    assert resp.status_code == 200, resp.get_json()
+    return resp.get_json()['state']
+
+
+class TestEditingAnImportedEntry:
+    def test_edited_import_stays_an_import(self, client):
+        state = import_sessions(client, [session('2026-03-11', '08:00', '17:00', remote=False)])['state']
+        entry, = entries(state, '2026-03-11')
+        updated, = entries(edit(client, entry, end='16:00'), '2026-03-11')
+        assert updated['source'] == 'pdf_import'
+        assert updated['edited'] is True
+        assert (updated['endTime'], updated['location'], updated['id']) == ('16:00', 'office', entry['id'])
+
+    def test_edited_manual_entry_stays_manual(self, client):
+        entry, = entries(log(client, location='office').get_json()['state'], '2026-03-09')
+        updated, = entries(edit(client, entry, end='16:00'), '2026-03-09')
+        assert 'source' not in updated and 'edited' not in updated
+
+    def test_newer_statement_corrects_an_edited_import(self, client):
+        """A missing clock-out was filled in by hand; the corrected statement then replaces it."""
+        state = import_sessions(client, [session('2026-03-11', '08:00', '18:00', remote=False)])['state']
+        entry, = entries(state, '2026-03-11')
+        edit(client, entry, end='15:00')
+        result = import_sessions(client, [session('2026-03-11', '08:30', '15:00', remote=False)])
+        assert result['errors'] == []
+        assert (result['imported_count'], result['updated_count']) == (0, 1)
+        day, = entries(result['state'], '2026-03-11')
+        assert (day['startTime'], day['endTime'], day['source']) == ('08:30', '15:00', 'pdf_import')
+        assert 'edited' not in day
+
+    def test_statement_does_not_replace_an_unedited_import_with_other_times(self, client):
+        import_sessions(client, [session('2026-03-11', '08:00', '16:00', remote=False)])
+        result = import_sessions(client, [session('2026-03-11', '09:00', '15:00', remote=False)])
+        assert result['imported_count'] == 0 and result['updated_count'] == 0 and len(result['errors']) == 1
+        day, = entries(result['state'], '2026-03-11')
+        assert (day['startTime'], day['endTime']) == ('08:00', '16:00')
+
+    def test_statement_never_replaces_a_manual_entry(self, client):
+        log(client, datum='2026-03-11', start='08:00', end='12:00', pause=0, location='office')
+        result = import_sessions(client, [session('2026-03-11', '09:00', '15:00', remote=False)])
+        assert result['imported_count'] == 0 and len(result['errors']) == 1
+        day, = entries(result['state'], '2026-03-11')
+        assert 'source' not in day and day['endTime'] == '12:00'
+
+    def test_day_with_two_sessions_can_be_imported_twice(self, client):
+        sessions = [session('2026-03-12', '08:00', '11:00', remote=True),
+                    session('2026-03-12', '11:30', '16:30', remote=False)]
+        import_sessions(client, sessions)
+        result = import_sessions(client, sessions)
+        assert result['errors'] == []
+        assert (result['imported_count'], result['updated_count']) == (0, 2)
+        day = entries(result['state'], '2026-03-12')
+        assert sorted((e['startTime'], e['location']) for e in day) == [('08:00', 'remote'), ('11:30', 'office')]
+
+    def test_new_statement_with_split_day_replaces_one_edited_import(self, client):
+        state = import_sessions(client, [session('2026-03-13', '08:00', '16:00', remote=True)])['state']
+        entry, = entries(state, '2026-03-13')
+        edit(client, entry, start='08:30')
+        result = import_sessions(client, [session('2026-03-13', '08:00', '11:00', remote=True),
+                                          session('2026-03-13', '11:30', '16:00', remote=False)])
+        assert result['errors'] == []
+        assert (result['imported_count'], result['updated_count']) == (1, 1)
+        day = entries(result['state'], '2026-03-13')
+        assert sorted(e['startTime'] for e in day) == ['08:00', '11:30']
+
+
+# ── the entry form in the page ───────────────────────────────────────────
+
+ROOT = os.path.join(os.path.dirname(__file__), '..')
+JS = open(os.path.join(ROOT, 'static', 'js', 'app.js'), encoding='utf-8').read()
+HTML = open(os.path.join(ROOT, 'templates', 'index.html'), encoding='utf-8').read()
+
+
+def language_block(name):
+    start = JS.index(f'    {name}: {{') + len(f'    {name}: {{')
+    return JS[start:JS.index('\n    }', start)]
+
+
+def keys(block):
+    return set(re.findall(r"^\s{8}(\w+):", block, re.M)) | set(re.findall(r"[,{]\s*(\w+):\s*'", block))
+
+
+class TestEntryForm:
+    def test_location_select_offers_the_three_choices(self):
+        select = re.search(r'<select id="input-location".*?</select>', HTML, re.S).group(0)
+        assert re.findall(r'<option value="(\w+)"', select) == ['remote', 'office', 'mixed']
+
+    def test_remote_hours_field_is_hidden_until_mixed_is_chosen(self):
+        assert re.search(r'<div id="remote-hours-field" class="hidden">', HTML)
+        assert 'id="input-remote"' in HTML
+
+    def test_form_sends_the_location(self):
+        body = JS[JS.index('async function handleProtokoll'):JS.index('async function handleDelete')]
+        assert "location: location" in body
+        assert "remote: location === 'mixed' ? remoteInput : ''" in body
+
+    @pytest.mark.parametrize('key', ['location', 'loc_remote', 'loc_office', 'loc_mixed',
+                                     'badge_office', 'badge_mixed', 'edited_badge', 'remote_h', 'log_worktime'])
+    def test_texts_exist_in_both_languages(self, key):
+        assert key in keys(language_block('de')) and key in keys(language_block('en'))
+
+    def test_all_texts_used_by_the_form_are_in_the_page(self):
+        for key in re.findall(r'data-i18n="(\w+)"', HTML[HTML.index('id="log-title"'):HTML.index('id="day-history-title"')]):
+            assert key in keys(language_block('de')), key
+
+    def test_script_uses_only_elements_that_exist(self):
+        for element_id in ('input-location', 'remote-hours-field', 'input-remote'):
+            assert f"getElementById('{element_id}')" in JS
+            assert f'id="{element_id}"' in HTML

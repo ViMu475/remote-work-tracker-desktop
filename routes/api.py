@@ -21,7 +21,7 @@ from services.calculation import (
 )
 from services.pdf_service import PDFService
 from services.report_service import ReportService
-from services import flex_analysis, flex_service
+from services import flex_analysis, flex_monitor, flex_service
 from services.final_report import build_final_report, normalize_history, sort_history
 from services.statement_import import (
     annotate_with_state, apply_batch, clean_flex_balance, failed_report, review_batch, review_statement
@@ -80,6 +80,46 @@ def _finite_number(value):
         raise ValueError('not finite')
     return number
 
+
+LOCATIONS = ('remote', 'office', 'mixed')
+
+
+def location_for(remote_hours, total_hours):
+    """Where a day was worked, derived from its hours: all remote, none remote, or a mix."""
+    if remote_hours <= 0.005:
+        return 'office' if total_hours > 0.005 else 'remote'
+    if abs(remote_hours - total_hours) <= 0.005:
+        return 'remote'
+    return 'mixed'
+
+
+def _remote_hours(data, total):
+    """(remote_hours, location, error) for an entry form.
+
+    'location' is remote, office or mixed; only a mixed day reads the 'remote' hours. Without a
+    location the older form is used: the 'remote' hours, empty meaning the whole day remote.
+    """
+    location = data.get('location')
+    remote_raw = data.get('remote', '')
+    if location not in (None, ''):
+        if location not in LOCATIONS:
+            return None, None, 'Ungültiger Arbeitsort'
+        if location == 'remote':
+            return total, 'remote', None
+        if location == 'office':
+            return 0.0, 'office', None
+        if remote_raw in ('', None):
+            return None, None, 'Remote-Stunden fehlen (gemischter Tag)'
+    try:
+        remote = _finite_number(remote_raw) if remote_raw not in ('', None) else total
+        if remote < 0:
+            raise ValueError('negative remote hours')
+    except ValueError:
+        return None, None, 'Ungültige Remote-Stundenangabe'
+    if remote > total:
+        return None, None, f'Remote-Stunden ({remote}h) > Netto ({total:.2f}h)'
+    return remote, location_for(remote, total), None
+
 @api.route('/state', methods=['GET'])
 def get_state():
     state = state_service.load_state()
@@ -123,17 +163,9 @@ def protokoll():
     if total_stunden < 0:
         return jsonify({'success': False, 'message': 'Ungültige Zeitangabe!'}), 400
 
-    try:
-        remote_raw = data.get('remote', '')
-        remote_stunden = _finite_number(remote_raw) if remote_raw not in ('', None) else total_stunden
-        if remote_stunden < 0:
-            raise ValueError('negative remote hours')
-    except ValueError:
-        return jsonify({'success': False, 'message': 'Ungültige Remote-Stundenangabe'}), 400
-
-    if remote_stunden > total_stunden:
-        return jsonify({'success': False,
-                        'message': f'Remote-Stunden ({remote_stunden}h) > Netto ({total_stunden:.2f}h)'}), 400
+    remote_stunden, location, remote_error = _remote_hours(data, total_stunden)
+    if remote_error:
+        return jsonify({'success': False, 'message': remote_error}), 400
 
     day_list = state['daily_records'].get(datum)
     if not isinstance(day_list, list):
@@ -148,6 +180,7 @@ def protokoll():
         'pauseMinutes': pause,
         'remoteStundenHeute': remote_stunden,
         'totalStundenHeute': total_stunden,
+        'location': location,
         'pauseWarning': time_result['pause_warning'],
         'pauseWarningDe': time_result['pause_warning_de'],
         'pauseWarningEn': time_result['pause_warning_en']
@@ -225,6 +258,7 @@ def import_pdf_sessions():
     imported_count = 0
     updated_count = 0
     errors = []
+    added_ids = set()
 
     # The statement lists the booked time (from-to); its "Istz" column is that time minus the legal
     # break. The break of a day is derived from all of its sessions, then stored as the pause.
@@ -262,9 +296,18 @@ def import_pdf_sessions():
             if not isinstance(day_list, list):
                 day_list = [] if day_list is None else ([day_list] if isinstance(day_list, dict) else [])
 
-            # Loading the same statement again corrects the earlier import in place (same day, start, end)
+            # Loading the same statement again corrects the earlier import in place (same day, start, end).
+            # An imported entry the user edited (e.g. a missing clock-out filled in) is replaced by a
+            # newer statement whose session overlaps it: the statement is the authority again. If several
+            # overlap, the earliest is replaced. Unedited imports, entries made by hand and sessions added
+            # by this request are never replaced; an overlap with them is still an error.
             same = next((e for e in day_list if isinstance(e, dict) and e.get('source') == 'pdf_import'
                          and e.get('startTime') == start and e.get('endTime') == end), None)
+            if same is None:
+                edited = [e for e in day_list if isinstance(e, dict) and e.get('source') == 'pdf_import'
+                          and e.get('edited') and e.get('id') not in added_ids
+                          and check_time_overlap(datum, start, end, {'daily_records': {datum: [e]}})]
+                same = min(edited, key=lambda e: str(e.get('startTime'))) if edited else None
             if same is not None:
                 day_list.remove(same)
                 state['daily_records'][datum] = day_list
@@ -291,6 +334,7 @@ def import_pdf_sessions():
                 'pauseMinutes': pause,
                 'remoteStundenHeute': remote_stunden,
                 'totalStundenHeute': total_stunden,
+                'location': 'remote' if is_remote else 'office',
                 'source': 'pdf_import',
                 # The pause is the break the time system deducted; a break warning would be wrong
                 # for imported entries (the statement is the authority): none.
@@ -300,6 +344,7 @@ def import_pdf_sessions():
             }
 
             day_list.append(new_entry)
+            added_ids.add(entry_id)
             state['daily_records'][datum] = day_list
             if same is not None:
                 updated_count += 1
@@ -323,7 +368,11 @@ def import_pdf_sessions():
 
     flex = _clean_flex_balance(data.get('flex_balance'))
     if flex:
-        state['gleitzeit_saldo'] = flex
+        flex.pop('carried', None)            # a statement starts a fresh balance
+        flex.pop('carried_until', None)
+        # an older statement never replaces the balance of a newer one (it still gets its point in the trend)
+        if flex_monitor.statement_order(flex) >= flex_monitor.statement_order(state.get('gleitzeit_saldo')):
+            state['gleitzeit_saldo'] = flex
         flex_service.record_flex(state, flex)
 
     state_service.recalc_monthly_totals(state)
@@ -478,24 +527,16 @@ def update_record(entry_id):
     if total_stunden < 0:
         return jsonify({'success': False, 'message': 'Ungültige Zeitangabe!'}), 400
 
-    try:
-        remote_raw = data.get('remote', '')
-        remote_stunden = _finite_number(remote_raw) if remote_raw not in ('', None) else total_stunden
-        if remote_stunden < 0:
-            raise ValueError('negative remote hours')
-    except ValueError:
-        return jsonify({'success': False, 'message': 'Ungültige Remote-Stundenangabe'}), 400
-
-    if remote_stunden > total_stunden:
-        return jsonify({'success': False,
-                        'message': f'Remote-Stunden ({remote_stunden}h) > Netto ({total_stunden:.2f}h)'}), 400
+    remote_stunden, location, remote_error = _remote_hours(data, total_stunden)
+    if remote_error:
+        return jsonify({'success': False, 'message': remote_error}), 400
 
     found = False
     for d, val in list(state.get('daily_records', {}).items()):
         lst = val if isinstance(val, list) else ([val] if isinstance(val, dict) else [])
         for i, rec in enumerate(list(lst)):
             if isinstance(rec, dict) and rec.get('id') == entry_id:
-                found = True
+                found = rec
                 del lst[i]
                 if lst:
                     state['daily_records'][d] = lst
@@ -516,10 +557,16 @@ def update_record(entry_id):
         'pauseMinutes': pause,
         'remoteStundenHeute': remote_stunden,
         'totalStundenHeute': total_stunden,
+        'location': location,
         'pauseWarning': time_result['pause_warning'],
         'pauseWarningDe': time_result['pause_warning_de'],
         'pauseWarningEn': time_result['pause_warning_en']
     }
+    # Keep where the entry came from: an edited import stays an import (the list shows it as one
+    # and a later statement for that day can still correct it), with the user's times.
+    if found.get('source'):
+        updated_entry['source'] = found['source']
+        updated_entry['edited'] = True
 
     target_list = state['daily_records'].get(datum, [])
     if not isinstance(target_list, list):
@@ -638,6 +685,8 @@ def switch_month():
     else:
         history_changed = False   # empty month or already closed without new entries: nothing is added
     state['monatliche_historie'] = normalize_history(history)
+    # the month's entries leave: keep what they added to the flextime balance first, so it does not jump
+    flex_monitor.fold_month(state, closing_year, closing_index + 1)
     state['daily_records'] = {k: v for k, v in state.get('daily_records', {}).items() if not k.startswith(prefix)}
 
     state['aktuelles_jahr'] = next_year
@@ -721,8 +770,7 @@ def final_report():
     latest = next((e for e in reversed(entries) if 'gesamt' in e), None)
     latest_analysis = flex_analysis.analyze_month(state, latest['jahr'], latest['monat']) if latest else None
     report['flex']['advice'] = flex_analysis.advice(state, entries=entries, analysis=latest_analysis)
-    report['flex']['limits'] = {'yellow': flex_service.YELLOW_LIMIT, 'red': flex_service.RED_LIMIT,
-                                'target': flex_analysis.TARGET_BUFFER}
+    report['flex']['limits'] = dict(flex_service.limits(), target=flex_analysis.TARGET_BUFFER)
     return jsonify({'success': True, 'report': report})
 
 
@@ -733,6 +781,31 @@ def flex_month_analysis(year, month):
         return jsonify({'success': False, 'message': 'Ungültiger Monat'}), 400
     state = state_service.load_state()
     return jsonify({'success': True, 'analysis': flex_analysis.analyze_month(state, year, month)})
+
+@api.route('/flex/free_day', methods=['POST'])
+def flex_free_day():
+    """Mark a working day as flextime day or leave for the plan ({datum, kind: flex_day|leave|null})."""
+    data = _json_body()
+    datum, kind = data.get('datum'), data.get('kind')
+    day = flex_monitor._iso(datum)
+    if day is None:
+        return jsonify({'success': False, 'message': 'Ungültiges Datum'}), 400
+    if kind not in flex_monitor.FREE_KINDS + (None, ''):
+        return jsonify({'success': False, 'message': 'Ungültige Art (flex_day, leave)'}), 400
+    state = state_service.load_state()
+    per_day = _safe_number(state.get('soll_stunden_pro_tag'), 8.0) or 8.0
+    if kind and flex_analysis.target_hours(day, per_day) <= 0:
+        return jsonify({'success': False, 'message': 'Kein Arbeitstag'}), 400
+    free = {d.isoformat(): k for d, k in flex_monitor.free_days(state).items()}
+    if kind:
+        free[day.isoformat()] = kind
+    else:
+        free.pop(day.isoformat(), None)
+    state['flex_free_days'] = dict(sorted(free.items()))
+    state_service.recalc_monthly_totals(state)
+    state_service.save_state(state)
+    return jsonify({'success': True, 'state': state})
+
 
 @api.route('/export/daily_csv', methods=['GET'])
 def export_daily_csv():
@@ -917,6 +990,9 @@ def restore_state():
 def delete_all_entries():
     state = state_service.load_state()
     state['daily_records'] = {}
+    # without its entries the flextime monitor has nothing to stand on: start again from the next statement
+    # (the month-end balances of earlier statements stay in the flextime trend)
+    flex_monitor.reset(state)
     state_service.recalc_monthly_totals(state)
     state_service.save_state(state)
 
@@ -959,7 +1035,7 @@ def clear_all_history():
     # Clear history (and the flextime series that belongs to it)
     state['monatliche_historie'] = []
     state['gleitzeit_verlauf'] = []
-    state.pop('gleitzeit_saldo', None)      # the latest balance would bring one point of the chart back
+    flex_monitor.reset(state)               # balance, free days, note (the balance would bring a chart point back)
 
     # Clear daily records
     state['daily_records'] = {}

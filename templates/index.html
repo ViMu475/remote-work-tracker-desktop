@@ -135,10 +135,15 @@
             </div>
         </section>
 
+        <section class="section" aria-labelledby="flex-monitor-title" id="flex-monitor-section">
+            <h2 id="flex-monitor-title" class="section-title" data-i18n="fmon_title">Gleitzeit-Überwachung</h2>
+            <div id="flex-monitor" aria-live="polite"></div>
+        </section>
+
         <section class="section" aria-labelledby="log-title">
             <h2 id="log-title" class="section-title" data-i18n="daily_log">Tägliches Protokoll</h2>
 
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
                 <div>
                     <label for="input-date" class="field-label" data-i18n="date">Datum</label>
                     <input type="date" id="input-date" class="field mt-1">
@@ -156,16 +161,25 @@
                     <input type="number" id="input-pause" value="30" class="field mt-1">
                 </div>
                 <div>
-                    <label for="input-remote" class="field-label" data-i18n="remote_h">Remote (h)</label>
-                    <input type="number" id="input-remote" step="0.5" value="" placeholder="Leer = Vollständig" data-i18n-placeholder="remote_placeholder" class="field mt-1">
+                    <label for="input-location" class="field-label" data-i18n="location">Arbeitsort</label>
+                    <select id="input-location" class="field mt-1" onchange="onLocationChange()">
+                        <option value="remote" data-i18n="loc_remote">Remote Work</option>
+                        <option value="office" data-i18n="loc_office">Büro (At work)</option>
+                        <option value="mixed" data-i18n="loc_mixed">Gemischt</option>
+                    </select>
+                </div>
+                <div id="remote-hours-field" class="hidden">
+                    <label for="input-remote" class="field-label" data-i18n="remote_h">Davon remote (h)</label>
+                    <input type="number" id="input-remote" step="0.25" min="0" value="" class="field mt-1">
                 </div>
             </div>
 
             <div class="flex flex-wrap gap-3">
-                <button type="button" id="submit-btn" onclick="handleProtokoll()" class="btn btn-primary flex-1" data-i18n="log_worktime">Remote Work protokollieren</button>
+                <button type="button" id="submit-btn" onclick="handleProtokoll()" class="btn btn-primary flex-1" data-i18n="log_worktime">Arbeitszeit protokollieren</button>
                 <button type="button" id="cancel-edit-btn" onclick="cancelEdit()" class="hidden btn btn-outline whitespace-nowrap" data-i18n="cancel">Abbrechen</button>
             </div>
             <p id="edit-mode-hint" class="mt-2 text-sm edit-hint hidden" data-i18n="edit_mode_active">Bearbeitungsmodus aktiv</p>
+            <p id="flex-preview" class="mt-2 text-sm font-semibold hidden" aria-live="polite"></p>
         </section>
 
         <section class="section" aria-labelledby="day-history-title">

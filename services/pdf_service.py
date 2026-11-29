@@ -44,6 +44,39 @@ def parse_flex_balance(text):
     return result or None
 
 
+_KEY_DATE_PATTERNS = (
+    r'(?:Key\s+Date|Stichtag)\s+(\d{2})\.(\d{2})\.(\d{4})',
+    r'(?:up\s+to\s+and\s+including|bis\s+einschlie(?:ß|ss)lich)\s+(\d{2})\.(\d{2})\.(\d{4})',
+)
+_DAY_NUMBER = re.compile(r'(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(-)?')
+
+
+def parse_key_date(text):
+    """ISO date up to which the time system evaluated the statement ("Key Date 25.11.2026"), or None."""
+    for pattern in _KEY_DATE_PATTERNS:
+        m = re.search(pattern, text, re.IGNORECASE)
+        if m:
+            try:
+                return datetime(int(m.group(3)), int(m.group(2)), int(m.group(1))).date().isoformat()
+            except ValueError:
+                continue
+    return None
+
+
+def credited_hours(line):
+    """Hours the time system credited on a day line ("Skel. Time"), or None.
+
+    A day line ends with the columns hours, planned, credited, flex, overtime: the credited time is the
+    third number from the end. Lines with fewer than four numbers (days off, continuation bookings) have none.
+    """
+    numbers = _DAY_NUMBER.findall(line)
+    if len(numbers) < 4:
+        return None
+    value, minus = numbers[-3]
+    hours = float(value.replace('.', '').replace(',', '.'))
+    return -hours if minus else hours
+
+
 class PDFService:
     def __init__(self):
         self.model = None
@@ -215,6 +248,7 @@ class PDFService:
 
             lines = full_text.split('\n')
             current_day = None
+            credited = {}       # ISO date -> hours the time system credited that day
 
             day_start = re.compile(r'^\s*(\d{2})\s+' + weekdays + r'\b', re.IGNORECASE)
 
@@ -224,6 +258,12 @@ class PDFService:
                 day_line = day_start.match(line)
                 if day_line:
                     current_day = int(day_line.group(1))
+                    hours = credited_hours(line)
+                    if hours is not None:
+                        try:
+                            credited[datetime(year, month, current_day).date().isoformat()] = hours
+                        except ValueError:
+                            pass
 
                 # Try first pattern (with day number)
                 match1 = pattern1.search(line)
@@ -288,6 +328,11 @@ class PDFService:
             flex_balance = parse_flex_balance(full_text)
             if flex_balance:
                 flex_balance.update({'year': year, 'month': month})
+                key_date = parse_key_date(full_text)
+                if key_date:
+                    flex_balance['key_date'] = key_date
+                if credited:
+                    flex_balance['credited'] = credited
 
             return {
                 "success": True,

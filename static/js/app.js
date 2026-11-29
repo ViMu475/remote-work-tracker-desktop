@@ -45,8 +45,37 @@ const translations = {
         start: 'Start',
         end: 'Ende',
         pause_min: 'Pause (min)',
-        remote_h: 'Remote (h)',
-        log_worktime: 'Remote Work protokollieren',
+        remote_h: 'Davon remote (h)',
+        log_worktime: 'Arbeitszeit protokollieren',
+        location: 'Arbeitsort', loc_remote: 'Remote Work', loc_office: 'Büro (At work)', loc_mixed: 'Gemischt',
+        badge_office: 'Büro', badge_mixed: 'Gemischt', edited_badge: 'bearbeitet',
+        fmon_title: 'Gleitzeit-Überwachung', fmon_none: 'Noch kein Gleitzeit-Saldo. Lade einen Zeitnachweis, dann überwacht die App die Grenze von 40 h am Monatsende.',
+        fmon_today: 'Gleitzeit heute',
+        fmon_statement: 'Nachweis (Stichtag {date})', fmon_since: 'seitdem erfasst', fmon_carried: 'aus abgeschlossenen Monaten (bis {date})', fmon_corrections: 'Korrekturen', fmon_flex_taken: 'Gleittage',
+        fmon_limit_line: 'Grenze am Monatsende: höchstens {limit} h', fmon_over_now: '{over} h über der Grenze',
+        fmon_must: 'Deine Gleitzeit liegt {over} h über der Grenze von {limit} h. Du musst deinen Vorgesetzten (Teamleiter oder Abteilungsleiter) informieren.',
+        fmon_previous_over: 'Ende {month} lag der Saldo bei {balance}, über der Grenze von {limit} h.',
+        fmon_unrecorded: 'Noch nicht erfasst ({days}): Trage diese Tage ein oder markiere sie als Gleittag oder Urlaub, sonst stimmt der Saldo nicht.',
+        fmon_plan_title: 'So bleibst du am Monatsende bei höchstens {limit} h', fmon_plan_none: 'Keine offenen Arbeitstage mehr in diesem Monat.',
+        fmon_col_day: 'Tag', fmon_col_max: 'max. netto', fmon_col_delta: 'Gleitzeit', fmon_col_leave: 'spätestens gehen', fmon_col_plan: 'Planen',
+        fmon_kind_work: 'Arbeiten', fmon_kind_flex_day: 'Gleittag', fmon_kind_leave: 'Urlaub', fmon_leave_at: '{end} (Beginn {start})',
+        fmon_plan_end: 'Mit diesem Plan endet der Monat bei {balance}.',
+        fmon_plan_unreachable: 'Mit den offenen Arbeitstagen nicht mehr erreichbar: Der Monat endet bei mindestens {balance}.',
+        fmon_flex_alt: 'Alternative: {days} Gleittag(e) nehmen, dann endet der Monat bei {balance}.',
+        fmon_preview: 'Gleitzeit nach diesem Eintrag: {balance}', fmon_preview_over: 'über der Grenze von {limit} h, bis Monatsende abbauen',
+        fmon_confirm_over: 'Mit diesem Eintrag liegt deine Gleitzeit bei {balance}, über der Grenze von {limit} h. Dann musst du deinen Vorgesetzten (Teamleiter oder Abteilungsleiter) informieren. Trotzdem speichern?',
+        fmon_err: 'Fehler beim Speichern: ',
+        fmon_saved: 'Gleitzeit {change} → {balance}', fmon_changes_title: 'Seit dem Nachweis berücksichtigt', fmon_entered: 'eingetragen',
+        fmon_basis_soll: 'Soll {h} h', fmon_basis_credited: 'im Nachweis angerechnet {h} h',
+        fmon_reason_soll: '{net} h eingetragen, Soll {basis} h', fmon_reason_credited: '{net} h am Tag, im Nachweis angerechnet {basis} h',
+        fmon_reason_not_counted: 'Tag liegt im Nachweis, zählt nicht extra',
+        fmon_old_statement: 'Dein letzter Nachweis reicht nur bis {date} ({days} Tage her). Lade einen aktuellen Zeitnachweis, damit die Gleitzeit stimmt.',
+        fmon_and_more: 'und {n} weitere',
+        fmon_cap_now: 'Deine Gleitzeit liegt {over} h über {cap} h. Was am Monatsende über {cap} h liegt, wird gekappt und verfällt.',
+        fmon_negative: 'Dein Saldo liegt mit {balance} unter −40 h (gelb). Prüfe fehlende Buchungen (vergessenes Stempeln, Urlaub, Gleittage).',
+        fmon_negative_red: 'Dein Saldo liegt mit {balance} unter −60 h (rot). Prüfe fehlende Buchungen (vergessenes Stempeln, Urlaub, Gleittage).',
+        fmon_negative_need: 'Um am Monatsende über −40 h zu liegen, fehlen {need} h, also {per_day} h pro offenem Arbeitstag mehr.',
+        fmon_negative_unreachable: 'Bis zum Monatsende kommst du nicht mehr über −40 h (es fehlen {need} h).',
         day_history: 'Tageshistorie',
         no_entries: 'Noch keine Einträge',
         settings: 'Einstellungen',
@@ -110,7 +139,7 @@ const translations = {
         issue_needs_confirmation: 'Warnungen nicht bestätigt',
         actual_remote_quota: 'Tatsächliche RQ',
         delete_all: 'Alle Einträge löschen',
-        confirm_delete_all: 'ACHTUNG: Möchten Sie wirklich ALLE Einträge löschen? Es wird automatisch ein Backup erstellt.',
+        confirm_delete_all: 'ACHTUNG: Möchten Sie wirklich ALLE Einträge löschen? Die Gleitzeit-Überwachung wird ebenfalls zurückgesetzt (bis zum nächsten Zeitnachweis). Es wird automatisch ein Backup erstellt.',
         backup_created: 'Backup erstellt',
         delete_month: 'Monat löschen',
         confirm_delete_month: 'Möchten Sie diesen Monat wirklich aus der Historie löschen?',
@@ -129,19 +158,19 @@ const translations = {
         flex_legend_total: 'Saldo am Monatsende', flex_legend_change: 'Änderung im Monat', flex_gap_note: 'Gestrichelt: Monate ohne Nachweis',
         flex_latest: 'Aktuell', flex_min: 'Tiefstand', flex_max: 'Höchststand', flex_quarter_end: 'Gleitzeit Quartalsende',
         flex_short: 'GLZ', flex_chart_label: 'Gleitzeit-Saldo pro Monat in Stunden', err_flex: 'Fehler beim Laden der Gleitzeit: ',
-        flex_band_yellow: 'Gelb: über ±40 h', flex_band_red: 'Rot: über ±60 h (Kappung)',
-        flex_status_label: 'Status', flex_status_ok: 'Im grünen Bereich', flex_status_yellow_pos: 'Gelb: über 40 h',
-        flex_status_red_pos: 'Rot: über 60 h', flex_status_yellow_neg: 'Gelb: unter −40 h', flex_status_red_neg: 'Rot: unter −60 h',
+        flex_band_yellow: 'Gelb: 35 bis 40 h bzw. unter −40 h', flex_band_red: 'Rot: über 40 h bzw. unter −60 h',
+        flex_status_label: 'Status', flex_status_ok: 'Im grünen Bereich', flex_status_yellow_pos: 'Gelb: über 35 h (knapp)',
+        flex_status_red_pos: 'Rot: über 40 h (Grenze)', flex_status_yellow_neg: 'Gelb: unter −40 h', flex_status_red_neg: 'Rot: unter −60 h',
         flex_advice_title: 'Empfehlungen', flex_advice_as_of: 'Grundlage: Saldo {balance} am Ende {month}. Ziel: unter {target} h.',
         flex_month_title: 'Monatsanalyse', flex_month_pick: 'Monat',
         advice_prio_high: 'Dringend', advice_prio_medium: 'Empfohlen', advice_prio_info: 'Hinweis',
         advice_none: 'Keine Gleitzeit-Daten für Empfehlungen.',
         advice_cap_cut: 'Das Saldo liegt über {limit} h. Stunden über {limit} h werden am Monatsende abgeschnitten ({over} h gehen verloren).',
-        advice_reduce: 'Das Saldo von {balance} h liegt {over} h über der gelben Grenze von {limit} h. Ziel: unter {target} h, also {need} h abbauen.',
-        advice_near_limit: 'Das Saldo von {balance} h liegt nur {to_limit} h unter der gelben Grenze von {limit} h. Ein Puffer bis {target} h wäre sicherer ({need} h abbauen).',
+        advice_reduce: 'Das Saldo von {balance} h liegt {over} h über der Grenze von {limit} h. Am Monatsende darf es höchstens {limit} h sein. Ziel: unter {target} h, also {need} h abbauen.',
+        advice_near_limit: 'Das Saldo von {balance} h liegt nur {to_limit} h unter der Grenze von {limit} h. Ein Puffer bis {target} h wäre sicherer ({need} h abbauen).',
         advice_flex_days: 'Gleitzeittage nehmen: {days} Tage à {soll} h (volle Tage: {full_days}, dazu {rest} h).',
         advice_shorter_days: 'Oder früher Feierabend machen: {per_day} h pro Tag an jedem der {workdays} Arbeitstage bis {until}.',
-        advice_approval: 'Ab etwa 50 h mit der Führungskraft sprechen: Sie entscheidet, ob die Stunden abgebaut, vergütet oder ein weiterer Aufbau untersagt wird.',
+        advice_approval: 'Liegt das Saldo über {limit} h, musst du deinen Vorgesetzten (Teamleiter oder Abteilungsleiter) informieren.',
         advice_trend_up: 'Das Saldo wächst im Schnitt um {trend} h pro Monat. Ohne Gegenmaßnahme ist die gelbe Grenze von {limit} h in etwa {months} Monaten erreicht.',
         advice_trend_up_over: 'Das Saldo wächst im Schnitt um {trend} h pro Monat und steigt ohne Gegenmaßnahme weiter.',
         advice_long_days: 'Tage mit mehr als {limit} h im letzten Monat: {n}. Tagesenden und Pausen prüfen, solche Tage vermeiden.',
@@ -157,7 +186,7 @@ const translations = {
         fm_non_working: 'Wochenende / Feiertag', fm_missing: 'Werktage ohne Eintrag',
         fm_diff_hint: 'Die Differenz entsteht durch Tage ohne Eintrag (Urlaub, Gleitzeittag, Abwesenheit) und die Rundung des Nachweises.',
         fm_col_soll: 'Soll', fm_weeks: 'Wochen', fm_days: 'Tage', fm_week: 'KW', fm_col_date: 'Datum', fm_col_time: 'Zeit', fm_col_net: 'Netto', fm_col_delta: 'Δ Soll',
-        fm_col_balance: 'Verlauf', fm_col_flags: 'Hinweis', fm_flag_no_entry: 'kein Eintrag', fm_flag_long_day: 'über 10 h',
+        fm_col_balance: 'Saldo', fm_col_flags: 'Hinweis', fm_flag_no_entry: 'kein Eintrag', fm_flag_long_day: 'über 10 h',
         fm_flag_early: 'vor 06:00', fm_flag_late: 'nach 20:00', fm_flag_non_working_day: 'Wochenende/Feiertag',
         fm_no_data: 'Für diesen Monat sind keine Tageseinträge mehr vorhanden (zum Beispiel nach „Monat abschließen“). Es gelten die Zahlen des Nachweises.', fm_incomplete: 'Der Monat läuft noch: das Soll zählt nur bis heute.',
         confirm_clear_all_history: 'ACHTUNG: Möchten Sie wirklich die KOMPLETTE Historie löschen? Alle Monate und Einträge werden gelöscht und auf den aktuellen Monat zurückgesetzt.',
@@ -201,8 +230,37 @@ const translations = {
         start: 'Start',
         end: 'End',
         pause_min: 'Break (min)',
-        remote_h: 'Remote (h)',
-        log_worktime: 'Log remote work',
+        remote_h: 'Remote part (h)',
+        log_worktime: 'Log work time',
+        location: 'Work location', loc_remote: 'Remote work', loc_office: 'Office (at work)', loc_mixed: 'Mixed',
+        badge_office: 'Office', badge_mixed: 'Mixed', edited_badge: 'edited',
+        fmon_title: 'Flextime monitor', fmon_none: 'No flextime balance yet. Load a time statement and the app watches the 40 h limit at the end of the month.',
+        fmon_today: 'Flextime today',
+        fmon_statement: 'Statement (key date {date})', fmon_since: 'recorded since', fmon_carried: 'from closed months (until {date})', fmon_corrections: 'Corrections', fmon_flex_taken: 'Flextime days',
+        fmon_limit_line: 'Limit at the end of the month: at most {limit} h', fmon_over_now: '{over} h above the limit',
+        fmon_must: 'Your flextime is {over} h above the limit of {limit} h. You must inform your supervisor (team leader or head of department).',
+        fmon_previous_over: 'At the end of {month} the balance was {balance}, above the limit of {limit} h.',
+        fmon_unrecorded: 'Not recorded yet ({days}): enter these days or mark them as flextime day or leave, otherwise the balance is wrong.',
+        fmon_plan_title: 'How to stay at {limit} h or less at the end of the month', fmon_plan_none: 'No open working days left this month.',
+        fmon_col_day: 'Day', fmon_col_max: 'max. net', fmon_col_delta: 'Flextime', fmon_col_leave: 'leave at the latest', fmon_col_plan: 'Plan',
+        fmon_kind_work: 'Work', fmon_kind_flex_day: 'Flextime day', fmon_kind_leave: 'Leave', fmon_leave_at: '{end} (start {start})',
+        fmon_plan_end: 'With this plan the month ends at {balance}.',
+        fmon_plan_unreachable: 'No longer possible with the open working days: the month ends at {balance} at least.',
+        fmon_flex_alt: 'Alternative: take {days} flextime day(s), then the month ends at {balance}.',
+        fmon_preview: 'Flextime after this entry: {balance}', fmon_preview_over: 'above the limit of {limit} h, reduce by the end of the month',
+        fmon_confirm_over: 'With this entry your flextime is {balance}, above the limit of {limit} h. Then you must inform your supervisor (team leader or head of department). Save anyway?',
+        fmon_err: 'Error while saving: ',
+        fmon_saved: 'Flextime {change} → {balance}', fmon_changes_title: 'Counted since the statement', fmon_entered: 'entered',
+        fmon_basis_soll: 'target {h} h', fmon_basis_credited: 'credited in the statement {h} h',
+        fmon_reason_soll: '{net} h entered, target {basis} h', fmon_reason_credited: '{net} h on the day, credited in the statement {basis} h',
+        fmon_reason_not_counted: 'day is in the statement, not counted again',
+        fmon_old_statement: 'Your latest statement only goes up to {date} ({days} days ago). Load a current time statement so the flextime is right.',
+        fmon_and_more: 'and {n} more',
+        fmon_cap_now: 'Your flextime is {over} h above {cap} h. Whatever is above {cap} h at the end of the month is cut off and lost.',
+        fmon_negative: 'Your balance of {balance} is below −40 h (yellow). Check for missing bookings (forgotten clock-in, leave, flextime days).',
+        fmon_negative_red: 'Your balance of {balance} is below −60 h (red). Check for missing bookings (forgotten clock-in, leave, flextime days).',
+        fmon_negative_need: 'To be above −40 h at the end of the month you need {need} h more, {per_day} h more per open working day.',
+        fmon_negative_unreachable: 'You can no longer get above −40 h by the end of the month ({need} h missing).',
         day_history: 'Day History',
         no_entries: 'No entries yet',
         settings: 'Settings',
@@ -266,7 +324,7 @@ const translations = {
         issue_needs_confirmation: 'Warnings not confirmed',
         actual_remote_quota: 'Actual RQ',
         delete_all: 'Delete All Entries',
-        confirm_delete_all: 'WARNING: Do you really want to delete ALL entries? A backup will be created automatically.',
+        confirm_delete_all: 'WARNING: Do you really want to delete ALL entries? The flextime monitor is reset as well (until the next time statement). A backup will be created automatically.',
         backup_created: 'Backup created',
         delete_month: 'Delete Month',
         confirm_delete_month: 'Do you really want to delete this month from the history?',
@@ -285,19 +343,19 @@ const translations = {
         flex_legend_total: 'Balance at month end', flex_legend_change: 'Change during the month', flex_gap_note: 'Dashed: months without a statement',
         flex_latest: 'Current', flex_min: 'Lowest', flex_max: 'Highest', flex_quarter_end: 'Flextime at quarter end',
         flex_short: 'Flex', flex_chart_label: 'Flextime balance per month in hours', err_flex: 'Error loading flextime: ',
-        flex_band_yellow: 'Yellow: beyond ±40 h', flex_band_red: 'Red: beyond ±60 h (cut off)',
-        flex_status_label: 'Status', flex_status_ok: 'In the green zone', flex_status_yellow_pos: 'Yellow: above 40 h',
-        flex_status_red_pos: 'Red: above 60 h', flex_status_yellow_neg: 'Yellow: below −40 h', flex_status_red_neg: 'Red: below −60 h',
+        flex_band_yellow: 'Yellow: 35 to 40 h or below −40 h', flex_band_red: 'Red: above 40 h or below −60 h',
+        flex_status_label: 'Status', flex_status_ok: 'In the green zone', flex_status_yellow_pos: 'Yellow: above 35 h (close)',
+        flex_status_red_pos: 'Red: above 40 h (limit)', flex_status_yellow_neg: 'Yellow: below −40 h', flex_status_red_neg: 'Red: below −60 h',
         flex_advice_title: 'Recommendations', flex_advice_as_of: 'Based on: balance {balance} at the end of {month}. Goal: below {target} h.',
         flex_month_title: 'Month analysis', flex_month_pick: 'Month',
         advice_prio_high: 'Urgent', advice_prio_medium: 'Recommended', advice_prio_info: 'Note',
         advice_none: 'No flextime data for recommendations.',
         advice_cap_cut: 'The balance is above {limit} h. Hours above {limit} h are cut off at the end of the month ({over} h are lost).',
-        advice_reduce: 'The balance of {balance} h is {over} h above the yellow limit of {limit} h. Goal: below {target} h, so reduce {need} h.',
-        advice_near_limit: 'The balance of {balance} h is only {to_limit} h below the yellow limit of {limit} h. A buffer down to {target} h would be safer (reduce {need} h).',
+        advice_reduce: 'The balance of {balance} h is {over} h above the limit of {limit} h. At the end of the month it must be at most {limit} h. Goal: below {target} h, so reduce {need} h.',
+        advice_near_limit: 'The balance of {balance} h is only {to_limit} h below the limit of {limit} h. A buffer down to {target} h would be safer (reduce {need} h).',
         advice_flex_days: 'Take flextime days: {days} days of {soll} h (full days: {full_days}, plus {rest} h).',
         advice_shorter_days: 'Or finish earlier: {per_day} h per day on each of the {workdays} working days until {until}.',
-        advice_approval: 'From about 50 h, talk to your manager: they decide whether the hours are reduced, paid out or further build-up is forbidden.',
+        advice_approval: 'If the balance is above {limit} h, you must inform your supervisor (team leader or head of department).',
         advice_trend_up: 'The balance grows by {trend} h per month on average. Without counter-measures the yellow limit of {limit} h is reached in about {months} months.',
         advice_trend_up_over: 'The balance grows by {trend} h per month on average and keeps rising without counter-measures.',
         advice_long_days: 'Days with more than {limit} h last month: {n}. Check the end of the day and breaks, avoid such days.',
@@ -313,7 +371,7 @@ const translations = {
         fm_non_working: 'Weekend / holiday', fm_missing: 'Working days without an entry',
         fm_diff_hint: 'The difference comes from days without an entry (leave, flextime day, absence) and the rounding of the statement.',
         fm_col_soll: 'Target', fm_weeks: 'Weeks', fm_days: 'Days', fm_week: 'Wk', fm_col_date: 'Date', fm_col_time: 'Time', fm_col_net: 'Net', fm_col_delta: 'Δ target',
-        fm_col_balance: 'Running', fm_col_flags: 'Note', fm_flag_no_entry: 'no entry', fm_flag_long_day: 'over 10 h',
+        fm_col_balance: 'Balance', fm_col_flags: 'Note', fm_flag_no_entry: 'no entry', fm_flag_long_day: 'over 10 h',
         fm_flag_early: 'before 06:00', fm_flag_late: 'after 20:00', fm_flag_non_working_day: 'weekend/holiday',
         fm_no_data: 'There are no daily entries left for this month (for example after "close month"). The figures of the statement apply.', fm_incomplete: 'The month is still running: the target only counts until today.',
         confirm_clear_all_history: 'WARNING: Do you really want to clear the COMPLETE history? All months and entries will be deleted and reset to the current month.',
@@ -743,18 +801,55 @@ async function handleBatchImport(){
     }
 }
 
+const LOCATION_KEY = 'rw_last_location';
+
+// Where an entry was worked; older entries carry no location, so it follows from their hours.
+function entryLocation(rec) {
+    if (rec.location === 'remote' || rec.location === 'office' || rec.location === 'mixed') return rec.location;
+    const remote = Number(rec.remoteStundenHeute) || 0, total = Number(rec.totalStundenHeute) || 0;
+    if (remote <= 0.005) return total > 0.005 ? 'office' : 'remote';
+    return Math.abs(remote - total) <= 0.005 ? 'remote' : 'mixed';
+}
+
+function onLocationChange() {
+    const mixed = document.getElementById('input-location').value === 'mixed';
+    document.getElementById('remote-hours-field').classList.toggle('hidden', !mixed);
+    if (!mixed) document.getElementById('input-remote').value = '';
+}
+
+function setLocation(location, remoteHours) {
+    document.getElementById('input-location').value = location;
+    onLocationChange();
+    if (location === 'mixed') document.getElementById('input-remote').value = remoteHours ?? '';
+}
+
+function restoreLastLocation() {
+    let last = null;
+    try { last = localStorage.getItem(LOCATION_KEY); } catch (e) { /* storage blocked */ }
+    setLocation(['remote', 'office', 'mixed'].includes(last) ? last : 'remote');
+}
+
 async function handleProtokoll() {
+    const location = document.getElementById('input-location').value;
     const remoteInput = document.getElementById('input-remote').value.trim();
     const data = {
         datum: document.getElementById('input-date').value,
         start: document.getElementById('input-start').value,
         end: document.getElementById('input-end').value,
         pause: document.getElementById('input-pause').value,
-        remote: remoteInput === '' ? '' : remoteInput
+        location: location,
+        remote: location === 'mixed' ? remoteInput : ''
     };
 
     if (!data.datum || !data.start || !data.end) {
         showMessage(t('fill_required'), 'error');
+        return;
+    }
+
+    const flexAfter = flexAfterForm();
+    const flexBefore = flexMonitor() ? flexMonitor().current : null;
+    if (flexAfter && flexAfter.after > flexAfter.limit + 0.004 && flexAfter.after > flexAfter.before + 0.004
+        && !(await confirmDialog(tp('fmon_confirm_over', {balance: signedHours(flexAfter.after), limit: flexAfter.limit}), false))) {
         return;
     }
 
@@ -769,7 +864,8 @@ async function handleProtokoll() {
             trackerState = result.state;
             updateUI();
             if (isEditing) cancelEdit();
-            showMessage(result.message, 'success');
+            else { try { localStorage.setItem(LOCATION_KEY, location); } catch (e) { /* storage blocked */ } }
+            showMessage(result.message + flexSavedNote(flexBefore, flexAfter), 'success');
         } else {
             showMessage(result.message, 'error');
         }
@@ -778,15 +874,25 @@ async function handleProtokoll() {
     }
 }
 
+// " | Gleitzeit ±0.00h (8.00 h eingetragen, Soll 8.00 h) → +20.00h" after a change, '' without a monitor.
+function flexSavedNote(before, preview) {
+    const m = flexMonitor();
+    if (!m || before === null || before === undefined) return '';
+    const change = m.current - before;
+    const reason = preview ? ` (${flexReason(preview)})` : '';
+    return ' | ' + tp('fmon_saved', {change: signedDelta(change), balance: signedHours(m.current)}) + reason;
+}
+
 async function handleDelete(entryId) {
     if (!(await confirmDialog(t('confirm_delete')))) return;
+    const flexBefore = flexMonitor() ? flexMonitor().current : null;
     try {
         const res = await fetch(`/api/delete/${entryId}`, {method: 'DELETE'});
         const result = await res.json();
         if (result.success) {
             trackerState = result.state;
             updateUI();
-            showMessage(result.message, 'success');
+            showMessage(result.message + flexSavedNote(flexBefore, null), 'success');
         } else {
             showMessage(result.message, 'error');
         }
@@ -802,21 +908,19 @@ function setEditMode(rec){
     document.getElementById('input-end').value = rec.endTime || '';
     document.getElementById('input-pause').value = rec.pauseMinutes ?? 0;
 
-    const remoteValue = rec.remoteStundenHeute;
-    const totalValue = rec.totalStundenHeute;
-
-    if (remoteValue !== undefined && totalValue !== undefined && 
-        Math.abs(remoteValue - totalValue) < 0.01) {
-        document.getElementById('input-remote').value = '';
-    } else if (remoteValue !== undefined) {
-        document.getElementById('input-remote').value = remoteValue;
-    } else {
-        document.getElementById('input-remote').value = '';
-    }
+    setLocation(entryLocation(rec), rec.remoteStundenHeute);
+    updateFlexPreview();
 
     document.getElementById('submit-btn').textContent = t('update_entry');
     document.getElementById('cancel-edit-btn').classList.remove('hidden');
     document.getElementById('edit-mode-hint').classList.remove('hidden');
+}
+
+function locationBadge(rec) {
+    const loc = entryLocation(rec);
+    if (loc === 'remote') return `<span class="badge badge-remote">🏠 ${t('remote_word')}</span>`;
+    if (loc === 'office') return `<span class="badge badge-info">🏢 ${t('badge_office')}</span>`;
+    return `<span class="badge badge-info">🏠🏢 ${t('badge_mixed')}</span>`;
 }
 
 function cancelEdit(){
@@ -824,7 +928,8 @@ function cancelEdit(){
     document.getElementById('submit-btn').textContent = t('log_worktime');
     document.getElementById('cancel-edit-btn').classList.add('hidden');
     document.getElementById('edit-mode-hint').classList.add('hidden');
-    document.getElementById('input-remote').value = '';
+    restoreLastLocation();
+    updateFlexPreview();
 }
 
 function findRecordById(id){
@@ -1074,6 +1179,221 @@ function drawRemoteChart() {
     if (label) label.textContent = over ? `${text} · ⚠ ${t('over_limit')}` : text;
 }
 
+// ── Flextime monitor: balance today, plan for the open days, informing the supervisor ──
+function flexKpiClass(status) {
+    if (!status || status === 'ok') return 'kpi-ok';
+    return status.startsWith('red') ? 'kpi-err' : 'kpi-warn';
+}
+
+function shortDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? `${m[3]}.${m[2]}.` : (iso || '');
+}
+
+function flexMonitor() {
+    const m = trackerState && trackerState.flex_monitor;
+    return m && m.available ? m : null;
+}
+
+function renderFlexMonitor() {
+    const box = document.getElementById('flex-monitor');
+    if (!box) return;
+    const m = flexMonitor();
+    if (!m) { box.innerHTML = `<p class="text-sm muted" data-fmon-empty>${escapeHtml(t('fmon_none'))}</p>`; return; }
+    const lim = m.limit;
+    const notify = m.notify || {};
+    const plan = m.plan || {};
+    const parts = [];
+
+    const breakdown = [`${escapeHtml(tp('fmon_statement', {date: shortDate(m.statement.key_date)}))}: ${signedHours(m.statement.total)}`];
+    if (m.carried_until) breakdown.push(`${escapeHtml(tp('fmon_carried', {date: shortDate(m.carried_until)}))}: ${signedHours(m.carried)}`);
+    if ((m.changes || []).some(c => c.kind === 'after')) breakdown.push(`${t('fmon_since')}: ${signedDelta(m.since_statement)}`);
+    if (Math.abs(m.corrections) > 0.004) breakdown.push(`${t('fmon_corrections')}: ${signedHours(m.corrections)}`);
+    if (Math.abs(m.flex_days_taken) > 0.004) breakdown.push(`${t('fmon_flex_taken')}: ${signedHours(m.flex_days_taken)}`);
+    parts.push(`
+        <div class="tile mb-3">
+            <p class="text-xs font-semibold muted uppercase">${t('fmon_today')}</p>
+            <p class="kpi ${flexKpiClass(m.status)}" data-fmon="current" data-status="${escapeHtml(m.status || '')}">${signedHours(m.current)}</p>
+            ${m.over_by > 0 ? `<p class="text-sm warn-text mt-1" data-fmon="over">${escapeHtml(tp('fmon_over_now', {over: m.over_by.toFixed(2)}))}</p>` : ''}
+        </div>
+        <p class="text-sm muted" data-fmon="breakdown">${breakdown.join(' · ')}</p>
+        <p class="text-sm font-semibold mb-3">${escapeHtml(tp('fmon_limit_line', {limit: lim}))}</p>`);
+    if ((m.changes || []).length) {
+        const c2 = 'padding:.2rem .4rem;white-space:nowrap';
+        const many = m.changes.length > 5;                                  // a long list starts folded
+        parts.push(`<details class="mb-3" data-fmon="changes"${many ? '' : ' open'}><summary class="text-sm font-semibold" style="cursor:pointer">${t('fmon_changes_title')} (${m.changes.length})</summary>
+            <div style="overflow-x:auto"><table class="text-sm mt-1" style="border-collapse:collapse"><tbody>${m.changes.map(c => `<tr data-fmon-change="${escapeHtml(c.datum)}">
+                <td style="${c2}">${escapeHtml(dateLabel(c.datum))}</td>
+                <td style="${c2};text-align:right">${Number(c.net).toFixed(2)}h ${t('fmon_entered')}</td>
+                <td style="padding:.2rem .4rem">${escapeHtml(c.kind === 'after' ? tp('fmon_basis_soll', {h: Number(c.soll).toFixed(2)}) : tp('fmon_basis_credited', {h: Number(c.credited).toFixed(2)}))}</td>
+                <td style="${c2};text-align:right;font-weight:700;color:var(${c.delta > 0.004 ? '--success' : c.delta < -0.004 ? '--error' : '--muted'})">${signedDelta(c.delta)}</td></tr>`).join('')}
+            </tbody></table></div></details>`);
+    }
+
+    // informing the supervisor: as soon as the balance really is above the limit
+    if (notify.required) {
+        parts.push(`<div class="p-3 rounded-xl mb-3 rating-exceeded" role="alert" data-fmon="must-inform">
+            <p class="font-bold">⚠ ${escapeHtml(tp('fmon_must', {limit: lim, over: m.over_by.toFixed(2)}))}</p></div>`);
+    }
+    if (m.cap_info) {
+        const c = m.cap_info;
+        const text = tp('fmon_cap_now', {cap: m.cap, over: c.over_now.toFixed(2)});
+        parts.push(`<div class="p-3 rounded-xl mb-3 rating-exceeded" role="alert" data-fmon="cap"><p class="font-bold">⚠ ${escapeHtml(text)}</p></div>`);
+    }
+    if (m.negative) {
+        const n = m.negative, red = n.status === 'red_neg';
+        let text = tp(red ? 'fmon_negative_red' : 'fmon_negative', {balance: signedHours(m.current)});
+        if (n.need > 0) text += ' ' + (n.reachable && n.per_day != null
+            ? tp('fmon_negative_need', {need: n.need.toFixed(2), per_day: n.per_day.toFixed(2)})
+            : tp('fmon_negative_unreachable', {need: n.need.toFixed(2)}));
+        parts.push(`<div class="p-3 rounded-xl mb-3 ${red ? 'rating-exceeded' : 'rating-tight'}" data-fmon="negative"><p class="font-bold">⚠ ${escapeHtml(text)}</p></div>`);
+    }
+    if (notify.previous_over) {
+        const p = notify.previous_over;
+        parts.push(`<p class="p-2 rounded-xl mb-3 text-sm rating-exceeded" data-fmon="previous-over">${escapeHtml(tp('fmon_previous_over', {month: `${monthLabel(p.monat_name)} ${p.jahr}`, balance: signedHours(p.gesamt), limit: lim}))}</p>`);
+    }
+    if (m.old_statement) {
+        parts.push(`<p class="p-2 rounded-xl mb-3 text-sm rating-tight font-bold" data-fmon="old-statement">${escapeHtml(tp('fmon_old_statement', {date: shortDate(m.statement.key_date) + m.statement.key_date.slice(0, 4), days: m.statement_age_days}))}</p>`);
+    }
+    if (m.unrecorded_days && m.unrecorded_days.length) {
+        const shown = m.unrecorded_days.slice(0, 8).map(shortDate).join(', ');
+        const more = m.unrecorded_days.length > 8 ? ' ' + tp('fmon_and_more', {n: m.unrecorded_days.length - 8}) : '';
+        parts.push(`<p class="p-2 rounded-xl mb-3 text-sm rating-tight" data-fmon="unrecorded">${escapeHtml(tp('fmon_unrecorded', {days: shown + more}))}</p>`);
+    }
+
+    // the plan for the open working days
+    const rows = [];
+    const select = (datum, kind) => `<select class="field" style="min-height:36px;padding:.25rem .5rem" aria-label="${escapeHtml(t('fmon_col_plan') + ' ' + dateLabel(datum))}" onchange="handleFreeDay('${escapeHtml(datum)}', this.value)" data-fmon-plan="${escapeHtml(datum)}">
+            ${['work', 'flex_day', 'leave'].map(k => `<option value="${k}"${k === kind ? ' selected' : ''}>${t('fmon_kind_' + k)}</option>`).join('')}</select>`;
+    const cell = 'padding:.3rem .4rem;white-space:nowrap';
+    (plan.days || []).forEach(d => rows.push({datum: d.datum, html: `<tr data-fmon-day="${escapeHtml(d.datum)}">
+        <td style="${cell}">${escapeHtml(dateLabel(d.datum))}</td>
+        <td style="${cell};text-align:right;font-weight:700">${d.max_net.toFixed(2)}h</td>
+        <td style="${cell};text-align:right;color:var(${d.delta < -0.004 ? '--error' : '--success'})">${signedHours(d.delta)}</td>
+        <td style="${cell}">${escapeHtml(tp('fmon_leave_at', {end: d.latest_end, start: d.start}))}</td>
+        <td style="${cell}">${select(d.datum, 'work')}</td></tr>`}));
+    (plan.planned_free || []).forEach(p => rows.push({datum: p.datum, html: `<tr data-fmon-day="${escapeHtml(p.datum)}" style="opacity:.85">
+        <td style="${cell}">${escapeHtml(dateLabel(p.datum))}</td>
+        <td style="${cell};text-align:right">–</td>
+        <td style="${cell};text-align:right">${p.kind === 'flex_day' ? signedHours(-p.soll) : '±0.00h'}</td>
+        <td style="${cell}">${t('fmon_kind_' + p.kind)}</td>
+        <td style="${cell}">${select(p.datum, p.kind)}</td></tr>`}));
+    rows.sort((a, b) => a.datum.localeCompare(b.datum));
+    const th = (key, align) => `<th style="padding:.3rem .4rem;text-align:${align};border-bottom:1px solid var(--border)">${t(key)}</th>`;
+    const endClass = plan.end_balance > lim + 0.004 ? 'warn-text' : 'font-bold';
+    parts.push(`<h3 class="font-extrabold mt-2 mb-2">${escapeHtml(tp('fmon_plan_title', {limit: lim}))}</h3>`);
+    if (!rows.length) {
+        parts.push(`<p class="text-sm muted" data-fmon="plan-none">${t('fmon_plan_none')}</p>`);
+    } else {
+        parts.push(`<div style="overflow-x:auto"><table class="text-sm mb-2" style="width:100%;border-collapse:collapse" data-fmon="plan">
+            <thead><tr>${th('fmon_col_day', 'left')}${th('fmon_col_max', 'right')}${th('fmon_col_delta', 'right')}${th('fmon_col_leave', 'left')}${th('fmon_col_plan', 'left')}</tr></thead>
+            <tbody>${rows.map(r => r.html).join('')}</tbody></table></div>`);
+    }
+    if (plan.reachable) {
+        if (rows.length) parts.push(`<p class="text-sm ${endClass}" data-fmon="plan-end">${escapeHtml(tp('fmon_plan_end', {balance: signedHours(plan.end_balance)}))}</p>`);
+    } else {
+        parts.push(`<p class="p-2 rounded-xl text-sm rating-exceeded font-bold" data-fmon="plan-unreachable">${escapeHtml(tp('fmon_plan_unreachable', {balance: signedHours(plan.end_balance)}))}</p>`);
+    }
+    if (plan.flex_days && plan.flex_days.possible) {
+        parts.push(`<p class="text-sm mt-1" data-fmon="flex-alt">${escapeHtml(tp('fmon_flex_alt', {days: plan.flex_days.days, balance: signedHours(plan.flex_days.end_balance)}))}</p>`);
+    }
+    box.innerHTML = parts.join('');
+}
+
+async function postFlex(url, body) {
+    try {
+        const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+        const result = await res.json();
+        if (result.success) { trackerState = result.state; updateUI(); }
+        else showMessage(t('fmon_err') + result.message, 'error');
+    } catch (e) {
+        showMessage(t('fmon_err') + e, 'error');
+    }
+}
+
+function handleFreeDay(datum, kind) {
+    return postFlex('/api/flex/free_day', {datum, kind: kind === 'work' ? null : kind});
+}
+
+// Net hours of the form (start/end/break), or null.
+function formNetHours() {
+    const toMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+    const s = toMin(document.getElementById('input-start').value), e = toMin(document.getElementById('input-end').value);
+    const pause = Number(document.getElementById('input-pause').value) || 0;
+    if (s === null || e === null || s === e) return null;
+    const gross = (e > s ? e - s : e + 1440 - s);
+    return Math.max(0, (gross - pause) / 60);
+}
+
+function signedDelta(v) {
+    return Math.abs(v) < 0.005 ? '±0.00h' : signedHours(v);
+}
+
+function isPlainImport(e) {
+    return e && e.source === 'pdf_import' && !e.edited;
+}
+
+// What the entries of one day add to the balance (the rule of services/flex_monitor.py), or null when unknown.
+function dayFlexContribution(m, datum, entries) {
+    if (!entries.length) return 0;
+    const net = Math.min(m.max_credit || 10, entries.reduce((sum, e) => sum + (Number(e.totalStundenHeute) || 0), 0));
+    if (datum > m.counted_until) {
+        if (!(datum in (m.target_by_day || {}))) return null;             // another month: target not known here
+        return net - m.target_by_day[datum];
+    }
+    const credited = m.credited || {};
+    if (datum.startsWith(m.statement_month) && Object.keys(credited).length && !entries.every(isPlainImport)) {
+        return net - (credited[datum] || 0);
+    }
+    return 0;
+}
+
+// The balance after saving the form: {before, after, change, net, basis, basisKind} or null.
+function flexAfterForm() {
+    const m = flexMonitor();
+    const datum = document.getElementById('input-date').value;
+    const net = formNetHours();
+    if (!m || !datum || net === null) return null;
+    const records = (trackerState && trackerState.daily_records) || {};
+    const dayOf = d => (records[d] || []).filter(e => e && typeof e === 'object');
+    const others = dayOf(datum).filter(e => e.id !== editingEntryId);
+    const before = dayFlexContribution(m, datum, dayOf(datum));
+    const after = dayFlexContribution(m, datum, others.concat([{totalStundenHeute: net}]));
+    if (before === null || after === null) return null;
+    let change = after - before;
+    const old = editingEntryId ? findRecordById(editingEntryId) : null;
+    if (old && old.datum && old.datum !== datum) {                         // the entry moves to another day
+        const a = dayFlexContribution(m, old.datum, dayOf(old.datum));
+        const b = dayFlexContribution(m, old.datum, dayOf(old.datum).filter(e => e.id !== editingEntryId));
+        if (a === null || b === null) return null;
+        change += b - a;
+    }
+    const after_key = datum > m.counted_until;
+    const dayNet = others.reduce((sum, e) => sum + (Number(e.totalStundenHeute) || 0), 0) + net;
+    const counted = after_key || (datum.startsWith(m.statement_month) && Object.keys(m.credited || {}).length);
+    return {before: m.current, after: m.current + change, change, limit: m.limit, net: dayNet, counted,
+            basisKind: after_key ? 'soll' : 'credited',
+            basis: after_key ? m.target_by_day[datum] : ((m.credited || {})[datum] || 0)};
+}
+
+function flexReason(r) {
+    if (!r.counted) return t('fmon_reason_not_counted');
+    const params = {net: r.net.toFixed(2), basis: Number(r.basis).toFixed(2)};
+    return tp(r.basisKind === 'soll' ? 'fmon_reason_soll' : 'fmon_reason_credited', params);
+}
+
+function updateFlexPreview() {
+    const p = document.getElementById('flex-preview');
+    if (!p) return;
+    const r = flexAfterForm();
+    if (!r) { p.classList.add('hidden'); p.textContent = ''; return; }
+    const over = r.after > r.limit + 0.004;
+    p.textContent = `${tp('fmon_preview', {balance: signedHours(r.after)})} (${signedDelta(r.change)}: ${flexReason(r)})`
+        + (over ? ` – ${tp('fmon_preview_over', {limit: r.limit})}` : '');
+    p.className = 'mt-2 text-sm font-semibold ' + (over ? 'warn-text' : 'muted');
+    p.dataset.over = over ? '1' : '0';
+}
+
 function renderFlexBalance(flex) {
     const box = document.getElementById('flex-balance-box');
     if (!box) return;
@@ -1127,6 +1447,8 @@ function updateUI() {
     document.getElementById('display-max-remote').textContent = `${data.max_remote_stunden.toFixed(2)}h`;
     document.getElementById('display-ist-remote').textContent = `${data.ist_remote_stunden_laufend.toFixed(2)}h`;
     renderFlexBalance(trackerState && trackerState.gleitzeit_saldo);
+    renderFlexMonitor();
+    updateFlexPreview();
 
     const rawVerbleibend = (data.max_remote_stunden || 0) - (data.ist_remote_stunden_laufend || 0);
     const verbleibendEl = document.getElementById('display-verbleibend');
@@ -1185,7 +1507,7 @@ function updateUI() {
                         <p class="text-sm font-medium">
                             ${t('remote_word')}: ${Number(r.remoteStundenHeute).toFixed(2)}h | ${t('total_word')}: ${Number(r.totalStundenHeute).toFixed(2)}h
                         </p>
-                        ${r.source === 'pdf_import' ? `<p class="mt-1"><span class="badge badge-info">📄 ${t('pdf_import_badge')}</span></p>` : ''}
+                        <p class="mt-1 flex flex-wrap gap-2">${locationBadge(r)}${r.source === 'pdf_import' ? `<span class="badge badge-info">📄 ${t('pdf_import_badge')}${r.edited ? ' · ' + t('edited_badge') : ''}</span>` : ''}</p>
                         ${r.pauseWarning && r.source !== 'pdf_import' ? `<p class="text-xs warn-text mt-1">⚠ ${escapeHtml(r.pauseWarning)}</p>` : ''}
                     </div>
                     <div class="flex items-center gap-3">
@@ -1338,6 +1660,7 @@ function renderFlexMonth(a) {
     if (!a || (!a.has_entries && !a.flex)) return `<p class="text-sm muted" data-fm-empty>${t('fm_no_data')}</p>`;
     const f2 = v => Number(v).toFixed(2);
     const totals = a.totals, flex = a.flex || {};
+    const fmLimit = (trackerState && trackerState.flex_monitor && trackerState.flex_monitor.limit) || 40;
     const dash = '–';
     const tile = (label, value, key) => `<div class="tile" data-fm="${key}"><p class="text-xs font-semibold muted uppercase">${t(label)}</p><p class="text-lg font-bold">${value}</p></div>`;
     const tiles = [
@@ -1363,7 +1686,7 @@ function renderFlexMonth(a) {
         <td style="${left}">${dateLabel(d.datum)}</td>
         <td style="${cell}">${d.start ? `${d.start}–${d.end}` : ''}</td><td style="${cell}">${d.entries ? f2(d.net) + 'h' : ''}</td>
         <td style="${cell};${tone(d.delta)};font-weight:700">${d.soll || d.net ? signedHours(d.delta) : ''}</td>
-        <td style="${cell}">${signedHours(d.balance)}</td>
+        <td style="${cell}${flex.vorperiode != null && flex.vorperiode + d.balance > fmLimit ? ';color:var(--error);font-weight:800' : ''}" data-fm-balance${flex.vorperiode != null && flex.vorperiode + d.balance > fmLimit ? ' data-over' : ''}>${signedHours(flex.vorperiode != null ? flex.vorperiode + d.balance : d.balance)}</td>
         <td style="${left};color:var(--warning);font-weight:600">${d.flags.map(fl => t('fm_flag_' + fl)).join(', ')}</td></tr>`).join('');
     const th = (label, align) => `<th style="padding:.25rem .4rem;text-align:${align};border-bottom:1px solid var(--border)">${t(label)}</th>`;
     return `
@@ -1405,11 +1728,11 @@ function renderFlexChart(flex) {
     const values = [0];
     series.forEach(e => { if (typeof e.gesamt === 'number') values.push(e.gesamt); if (typeof e.aktuell === 'number') values.push(e.aktuell); });
     let lo = Math.min(...values), hi = Math.max(...values);
-    const limits = (flex && flex.limits) || {yellow: 40, red: 60};
+    const limits = Object.assign({limit: 40, warn_from: 35, cap: 60, neg_yellow: 40, neg_red: 60}, (flex && flex.limits) || {});
     const reachHigh = hi, reachLow = lo;
-    lo = Math.min(lo, -limits.yellow); hi = Math.max(hi, limits.yellow);                       // the yellow band is always visible
-    if (reachHigh > limits.yellow - 5) hi = Math.max(hi, limits.red + 8);                      // room for the red band where it matters
-    if (reachLow < -(limits.yellow - 5)) lo = Math.min(lo, -(limits.red + 8));
+    lo = Math.min(lo, -limits.neg_yellow); hi = Math.max(hi, limits.limit + 5);                // the limit and the red band are always visible
+    if (reachHigh > limits.cap - 5) hi = Math.max(hi, limits.cap + 5);
+    if (reachLow < -(limits.neg_yellow - 5)) lo = Math.min(lo, -(limits.neg_red + 8));
     const raw = ((hi - lo) || 1) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw)));
     const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
     lo = Math.floor(lo / step + 1e-9) * step;
@@ -1423,9 +1746,9 @@ function renderFlexChart(flex) {
         const a = Math.max(Math.min(from, to), lo), b = Math.min(Math.max(from, to), hi);
         if (b > a) parts.push(`<rect data-flex-band="${kind}" x="${L}" y="${y(b).toFixed(1)}" width="${pw}" height="${(y(a) - y(b)).toFixed(1)}" style="fill:var(${color})" fill-opacity="0.16"/>`);
     };
-    band(limits.yellow, limits.red, '--warning', 'yellow'); band(limits.red, hi, '--error', 'red');
-    band(-limits.red, -limits.yellow, '--warning', 'yellow'); band(lo, -limits.red, '--error', 'red');
-    [[limits.yellow, '--warning'], [-limits.yellow, '--warning'], [limits.red, '--error'], [-limits.red, '--error']].forEach(([v, color]) => {
+    band(limits.warn_from, limits.limit, '--warning', 'yellow'); band(limits.limit, hi, '--error', 'red');
+    band(-limits.neg_red, -limits.neg_yellow, '--warning', 'yellow'); band(lo, -limits.neg_red, '--error', 'red');
+    [[limits.warn_from, '--warning'], [limits.limit, '--error'], [limits.cap, '--error'], [-limits.neg_yellow, '--warning'], [-limits.neg_red, '--error']].forEach(([v, color]) => {
         if (v < lo || v > hi) return;
         parts.push(`<line data-flex-limit="${v}" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" style="stroke:var(${color})" stroke-width="1.5" stroke-dasharray="5 4"/>`);
         parts.push(`<text x="${W - R + 4}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="start" font-size="10" font-weight="700" style="fill:var(${color})">${v > 0 ? '+' : '−'}${Math.abs(v)} h</text>`);
@@ -1443,14 +1766,16 @@ function renderFlexChart(flex) {
     const points = series.filter(e => typeof e.gesamt === 'number');
     for (let i = 1; i < points.length; i++) {
         const gap = idx(points[i]) - idx(points[i - 1]) > 1;
-        parts.push(`<line x1="${x(points[i - 1]).toFixed(1)}" y1="${y(points[i - 1].gesamt).toFixed(1)}" x2="${x(points[i]).toFixed(1)}" y2="${y(points[i].gesamt).toFixed(1)}" style="stroke:var(--primary)" stroke-width="2.5"${gap ? ' stroke-dasharray="6 5"' : ''}/>`);
+        const overLimit = Math.max(points[i - 1].gesamt, points[i].gesamt) > limits.limit;      // a segment that reaches above the limit is red
+        parts.push(`<line${overLimit ? ' data-flex-over' : ''} x1="${x(points[i - 1]).toFixed(1)}" y1="${y(points[i - 1].gesamt).toFixed(1)}" x2="${x(points[i]).toFixed(1)}" y2="${y(points[i].gesamt).toFixed(1)}" style="stroke:var(${overLimit ? '--error' : '--primary'})" stroke-width="2.5"${gap ? ' stroke-dasharray="6 5"' : ''}/>`);
     }
     points.forEach((e, i) => {
         const ring = /^red/.test(e.status || '') ? '--error' : /^yellow/.test(e.status || '') ? '--warning' : '--surface';
-        parts.push(`<circle data-flex-point data-status="${escapeHtml(e.status || '')}" cx="${x(e).toFixed(1)}" cy="${y(e.gesamt).toFixed(1)}" r="5" style="fill:var(--primary);stroke:var(${ring})" stroke-width="${ring === '--surface' ? 2 : 3}"/>`);
+        const fill = e.gesamt > limits.limit ? '--error' : '--primary';
+        parts.push(`<circle data-flex-point data-status="${escapeHtml(e.status || '')}" cx="${x(e).toFixed(1)}" cy="${y(e.gesamt).toFixed(1)}" r="5" style="fill:var(${fill});stroke:var(${ring})" stroke-width="${ring === '--surface' ? 2 : 3}"/>`);
         if (points.length <= 14 || i === points.length - 1) {
             const above = e.gesamt >= 0;
-            parts.push(`<text x="${x(e).toFixed(1)}" y="${(y(e.gesamt) + (above ? -10 : 18)).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--text);stroke:var(--surface);stroke-width:3px;paint-order:stroke">${signedHours(e.gesamt).replace('h', '')}</text>`);
+            parts.push(`<text x="${x(e).toFixed(1)}" y="${(y(e.gesamt) + (above ? -10 : 18)).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(${e.gesamt > limits.limit ? '--error' : '--text'});stroke:var(--surface);stroke-width:3px;paint-order:stroke">${signedHours(e.gesamt).replace('h', '')}</text>`);
         }
     });
     const stride = Math.ceil(n / 14);
@@ -1599,4 +1924,7 @@ window.addEventListener('DOMContentLoaded', () => {
     loadState();
     const today = localToday();
     document.getElementById('input-date').value = today;
+    restoreLastLocation();
+    ['input-date', 'input-start', 'input-end', 'input-pause'].forEach(id =>
+        document.getElementById(id).addEventListener('input', updateFlexPreview));
 });

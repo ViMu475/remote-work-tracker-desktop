@@ -25,6 +25,7 @@ from services.calculation import (
 )
 from services.final_report import normalize_history
 from services.flex_service import record_flex
+from services.flex_monitor import statement_order
 from services.history_service import (
     build_month_record,
     month_prefix,
@@ -59,7 +60,35 @@ def clean_flex_balance(raw):
         value = raw.get(key)
         if isinstance(value, int) and not isinstance(value, bool):
             out[key] = value
+    key_date = _iso_date(raw.get('key_date'))
+    if key_date:
+        out['key_date'] = key_date
+    carried = raw.get('carried')
+    if isinstance(carried, (int, float)) and not isinstance(carried, bool) and abs(carried) < 10000:
+        out['carried'] = round(float(carried), 2)
+    carried_until = _iso_date(raw.get('carried_until'))
+    if carried_until:
+        out['carried_until'] = carried_until
+    credited = raw.get('credited')
+    if isinstance(credited, dict):
+        days = {}
+        for day, hours in list(credited.items())[:62]:
+            day = _iso_date(day)
+            if day and isinstance(hours, (int, float)) and not isinstance(hours, bool) and -24 <= hours <= 24:
+                days[day] = round(float(hours), 2)
+        if days:
+            out['credited'] = days
     return out
+
+
+def _iso_date(value):
+    """The value when it is a valid ISO date (YYYY-MM-DD), else None."""
+    if not isinstance(value, str) or len(value) != 10:
+        return None
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').date().isoformat()
+    except ValueError:
+        return None
 
 
 def _issue(code, date=None, detail=None):
@@ -291,6 +320,7 @@ def _entries_for(sessions, now_ms):
                 'pauseMinutes': pause,
                 'remoteStundenHeute': net if s.get('is_remote', True) else 0,
                 'totalStundenHeute': net,
+                'location': 'remote' if s.get('is_remote', True) else 'office',
                 'source': 'pdf_import',
                 'pauseWarning': None,
                 'pauseWarningDe': None,
@@ -300,13 +330,28 @@ def _entries_for(sessions, now_ms):
 
 
 def _replace_statement_entries(state, year, month, new_entries):
-    """Drop the earlier statement entries of the month, then add the new ones (a second import corrects)."""
+    """Drop the earlier statement entries of the month, then add the new ones (a second import corrects).
+
+    Imported entries the user edited (e.g. a missing clock-out filled in) stay unless a session of the new
+    statement overlaps them: then the statement has the corrected booking and replaces them.
+    """
     prefix = month_prefix(MONTH_NAMES[month - 1], year)
     records = state.setdefault('daily_records', {})
+    new_by_day = {}
+    for entry in new_entries:
+        new_by_day.setdefault(entry['datum'], []).append(entry)
+
+    def replaced(e, date):
+        if not (isinstance(e, dict) and e.get('source') == 'pdf_import'):
+            return False
+        if not e.get('edited'):
+            return True
+        others = {'daily_records': {date: new_by_day.get(date, [])}}
+        return bool(check_time_overlap(date, e.get('startTime', ''), e.get('endTime', ''), others))
+
     for date in [d for d in records if isinstance(d, str) and d.startswith(prefix)]:
         entries = records[date]
-        kept = [e for e in entries if not (isinstance(e, dict) and e.get('source') == 'pdf_import')] \
-            if isinstance(entries, list) else entries
+        kept = [e for e in entries if not replaced(e, date)] if isinstance(entries, list) else entries
         if kept:
             records[date] = kept
         else:
@@ -375,7 +420,7 @@ def apply_batch(state, months, today=None):
         flex = clean_flex_balance(item.get('flex_balance'))
         if result['status'] == 'imported' and flex:
             record_flex(state, flex, item['year'], item['month'])       # every month keeps its own numbers
-            when = (item['year'], item['month'])
+            when = statement_order(dict(flex, year=item['year'], month=item['month']))
             if newest_flex is None or when >= newest_flex[0]:
                 newest_flex = (when, flex)
 
@@ -383,9 +428,9 @@ def apply_batch(state, months, today=None):
         update_quarter_summary(state['monatliche_historie'], quartal)
 
     if newest_flex:
-        current = state.get('gleitzeit_saldo') if isinstance(state.get('gleitzeit_saldo'), dict) else {}
-        current_when = (current.get('year') if _is_int(current.get('year')) else 0,
-                        current.get('month') if _is_int(current.get('month')) else 0)
-        if newest_flex[0] >= current_when:
-            state['gleitzeit_saldo'] = newest_flex[1]
+        if newest_flex[0] >= statement_order(state.get('gleitzeit_saldo')):
+            flex = dict(newest_flex[1])
+            flex.pop('carried', None)            # a statement starts a fresh balance
+            flex.pop('carried_until', None)
+            state['gleitzeit_saldo'] = flex
     return results

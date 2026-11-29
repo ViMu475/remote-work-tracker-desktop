@@ -20,11 +20,11 @@ TODAY = date(2026, 11, 6)           # a Friday: 17 working days are left in Nove
 
 class TestStatus:
     @pytest.mark.parametrize('balance, expected', [
-        (0, 'ok'), (39.99, 'ok'), (40.0, 'ok'), (40.01, 'yellow_pos'), (59.99, 'yellow_pos'), (60.0, 'yellow_pos'),
-        (60.01, 'red_pos'), (250, 'red_pos'),
+        (0, 'ok'), (35.0, 'ok'), (35.01, 'yellow_pos'), (39.99, 'yellow_pos'), (40.0, 'yellow_pos'),
+        (40.01, 'red_pos'), (60.01, 'red_pos'), (250, 'red_pos'),
         (-40.0, 'ok'), (-40.01, 'yellow_neg'), (-60.0, 'yellow_neg'), (-60.01, 'red_neg'),
     ])
-    def test_the_thresholds_of_the_employee_portal(self, balance, expected):
+    def test_above_40_hours_is_red_from_35_hours_yellow(self, balance, expected):
         assert status(balance) == expected
 
     @pytest.mark.parametrize('balance', [None, True, 'x', float('nan'), [], {}])
@@ -34,19 +34,19 @@ class TestStatus:
     def test_series_entries_carry_their_status(self):
         data = {'gleitzeit_verlauf': [{'jahr': 2026, 'monat': 1, 'gesamt': 41.0}, {'jahr': 2026, 'monat': 2, 'gesamt': -61.0},
                                       {'jahr': 2026, 'monat': 3, 'aktuell': 2.0}]}
-        assert [e['status'] for e in flex_service.series(data)] == ['yellow_pos', 'red_neg', None]
+        assert [e['status'] for e in flex_service.series(data)] == ['red_pos', 'red_neg', None]
 
     def test_summary_counts_the_yellow_and_red_months(self):
         entries = flex_service.series({'gleitzeit_verlauf': [
-            {'jahr': 2026, 'monat': m, 'gesamt': v} for m, v in enumerate([10, 45, 55, 70, -45, 5], start=1)]})
+            {'jahr': 2026, 'monat': m, 'gesamt': v} for m, v in enumerate([10, 38, 45, 70, -45, 5], start=1)]})
         s = summarize(entries)
-        assert (s['months_yellow'], s['months_red'], s['status']) == (3, 1, 'ok')
+        assert (s['months_yellow'], s['months_red'], s['status']) == (2, 2, 'ok')
 
     def test_report_rows_and_quarters_have_a_status(self):
         history = [{'monat': m, 'jahr': 2026, 'quartal': 'Q1/2026', 'ist_remote_stunden_laufend': 1.0, 'max_remote_stunden': 40.0,
                     'soll_stunden_gesamt': 160.0, 'ist_arbeitszeit_laufend': 160.0, 'individuelle_quote': 40.0}
                    for m in ('Januar', 'Februar', 'März')]
-        series = [{'jahr': 2026, 'monat': 1, 'gesamt': 10.0}, {'jahr': 2026, 'monat': 2, 'gesamt': 45.0}, {'jahr': 2026, 'monat': 3, 'gesamt': 61.0}]
+        series = [{'jahr': 2026, 'monat': 1, 'gesamt': 10.0}, {'jahr': 2026, 'monat': 2, 'gesamt': 38.0}, {'jahr': 2026, 'monat': 3, 'gesamt': 41.0}]
         quarter = build_final_report(history, series)['quarters'][0]
         assert [m['flex_status'] for m in quarter['months']] == ['ok', 'yellow_pos', 'red_pos']
         assert quarter['flex_status'] == 'red_pos'
@@ -181,19 +181,23 @@ class TestAdvice:
     def test_no_data_no_proposals(self):
         assert advice({}, today=TODAY, entries=[]) == {'as_of': None, 'balance': None, 'status': None, 'trend': None, 'items': []}
 
-    def test_yellow_balance_gets_a_plan_to_get_below_the_buffer(self):
+    def test_balance_above_the_limit_gets_an_urgent_plan_to_get_below_the_buffer(self):
         result = advice({'soll_stunden_pro_tag': 8.0}, today=TODAY, entries=series_of(45.0))
-        assert result['status'] == 'yellow_pos' and result['as_of']['monat_name'] == 'Januar'
-        assert codes(result) == ['reduce', 'flex_days', 'shorter_days']
+        assert result['status'] == 'red_pos' and result['as_of']['monat_name'] == 'Januar'
+        assert codes(result) == ['reduce', 'flex_days', 'shorter_days', 'approval']
         assert item_of(result, 'reduce')['params'] == {'balance': 45.0, 'over': 5.0, 'limit': 40.0, 'target': 30.0, 'need': 15.0}
         assert item_of(result, 'flex_days')['params'] == {'days': 1.9, 'full_days': 1, 'rest': 7.0, 'soll': 8.0}
         assert item_of(result, 'shorter_days')['params'] == {'per_day': 0.88, 'workdays': 17, 'until': '2026-11-30'}
-        assert {i['priority'] for i in result['items']} == {'medium'}
+        assert {i['priority'] for i in result['items']} == {'high'}
 
-    def test_a_high_balance_is_urgent_and_asks_to_talk_to_the_manager(self):
-        result = advice({'soll_stunden_pro_tag': 8.0}, today=TODAY, entries=series_of(55.0))
-        assert [i['priority'] for i in result['items']][:3] == ['high', 'high', 'high']
-        assert 'approval' in codes(result) and item_of(result, 'approval')['priority'] == 'medium'
+    def test_above_the_limit_the_team_leader_must_be_informed(self):
+        result = advice({'soll_stunden_pro_tag': 8.0}, today=TODAY, entries=series_of(40.5))
+        assert item_of(result, 'approval') == {'code': 'approval', 'priority': 'high', 'params': {'limit': 40.0}}
+
+    def test_at_the_limit_no_one_has_to_be_informed(self):
+        result = advice({'soll_stunden_pro_tag': 8.0}, today=TODAY, entries=series_of(40.0))
+        assert 'approval' not in codes(result) and 'near_limit' in codes(result)
+        assert result['status'] == 'yellow_pos'
 
     def test_above_sixty_hours_the_cut_off_is_announced_first(self):
         result = advice({'soll_stunden_pro_tag': 8.0}, today=TODAY, entries=series_of(62.0))
@@ -291,9 +295,10 @@ class TestRoutes:
     def test_the_report_carries_advice_and_limits(self, client):
         import_months(client, (2025, 10, '30,00', '16,00', '46,00'))
         flex = client.get('/api/report/final').get_json()['report']['flex']
-        assert flex['limits'] == {'yellow': 40.0, 'red': 60.0, 'target': 30.0}
-        assert flex['advice']['status'] == 'yellow_pos' and 'reduce' in [i['code'] for i in flex['advice']['items']]
-        assert flex['series'][0]['status'] == 'yellow_pos' and flex['summary']['months_yellow'] == 1
+        assert flex['limits'] == {'limit': 40.0, 'warn_from': 35.0, 'cap': 60.0, 'neg_yellow': 40.0, 'neg_red': 60.0,
+                                  'target': 30.0}
+        assert flex['advice']['status'] == 'red_pos' and 'reduce' in [i['code'] for i in flex['advice']['items']]
+        assert flex['series'][0]['status'] == 'red_pos' and flex['summary']['months_red'] == 1
 
     def test_the_report_without_flextime_has_empty_advice(self, client):
         flex = client.get('/api/report/final').get_json()['report']['flex']
@@ -360,4 +365,7 @@ class TestFrontend:
 
     def test_the_chart_draws_both_bands_and_their_limit_lines(self):
         body = JS.split('function renderFlexChart')[1].split('async function handleFlexChart')[0]
-        assert 'data-flex-band' in body and 'data-flex-limit' in body and 'limits.yellow' in body and 'limits.red' in body
+        assert 'data-flex-band' in body and 'data-flex-limit' in body
+        assert "band(limits.limit, hi, '--error', 'red')" in body          # red above the 40 h limit
+        assert "band(limits.warn_from, limits.limit, '--warning', 'yellow')" in body
+        assert 'data-flex-over' in body                                    # line segments above the limit are red

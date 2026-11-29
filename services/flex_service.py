@@ -12,26 +12,37 @@ FIELDS = ('vorperiode', 'aktuell', 'gesamt')
 _SOURCE_KEYS = {'vorperiode': 'previous', 'aktuell': 'current', 'gesamt': 'total'}
 MAX_ABS_HOURS = 10000
 
-# Thresholds of the employee portal (balance at the end of the month, hours): above 40 h yellow, above 60 h red,
-# the same below -40 h / -60 h. Hours above 60 are cut off at the end of the month.
-YELLOW_LIMIT = 40.0
-RED_LIMIT = 60.0
+# Limits (hours). The flextime balance must not be above 40 h at the end of a month: above that it is red,
+# and the team leader or head of department has to be informed. From 35 h on it is yellow (close to the limit).
+# Hours above 60 are cut off at the end of the month (rule of the employee portal). Below zero the portal
+# rule stays: below -40 h yellow, below -60 h red.
+LIMIT = 40.0
+WARN_FROM = 35.0
+CAP_LIMIT = 60.0
+NEG_YELLOW = 40.0
+NEG_RED = 60.0
 OK, YELLOW_POS, RED_POS, YELLOW_NEG, RED_NEG = 'ok', 'yellow_pos', 'red_pos', 'yellow_neg', 'red_neg'
 
 
 def status(balance):
-    """Traffic light of a month-end balance: ok, yellow_pos, red_pos, yellow_neg, red_neg (None without a number)."""
+    """Traffic light of a balance: ok, yellow_pos (above 35 h), red_pos (above 40 h), yellow_neg, red_neg
+    (None without a number)."""
     if isinstance(balance, bool) or not isinstance(balance, (int, float)) or balance != balance:
         return None
-    if balance > RED_LIMIT:
+    if balance > LIMIT:
         return RED_POS
-    if balance > YELLOW_LIMIT:
+    if balance > WARN_FROM:
         return YELLOW_POS
-    if balance < -RED_LIMIT:
+    if balance < -NEG_RED:
         return RED_NEG
-    if balance < -YELLOW_LIMIT:
+    if balance < -NEG_YELLOW:
         return YELLOW_NEG
     return OK
+
+
+def limits():
+    """The limits for the page (chart bands, texts)."""
+    return {'limit': LIMIT, 'warn_from': WARN_FROM, 'cap': CAP_LIMIT, 'neg_yellow': NEG_YELLOW, 'neg_red': NEG_RED}
 
 
 def _is_int(value):
