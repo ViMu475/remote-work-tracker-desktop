@@ -1,6 +1,6 @@
 """Google Play images: German heading on a colour band above the phone screenshot (1080 x 1920, 9:16).
 
-    venv/bin/python compose_store.py <raw-dir> <out-dir>
+    venv/bin/python compose_store.py <raw-dir> <out-dir> [de|en]
 
 Raw images are named NN-name.png; the heading comes from CAPTIONS by number. Fictional demo data only.
 """
@@ -18,6 +18,16 @@ CAPTIONS = {
     '06': 'Gleitzeit-Verlauf mit Grenzen',
     '07': 'Remote, Büro oder gemischt – auf einen Blick',
     '08': 'Quartalsbericht auf Knopfdruck',
+}
+CAPTIONS_EN = {
+    '01': 'Your remote quota at a glance',
+    '02': 'Flextime monitored – red above 40 hours',
+    '03': 'A plan to stay below 40 hours',
+    '04': 'Log your time with a live preview',
+    '05': 'Import the SAP time statement (PDF)',
+    '06': 'Flextime trend with limits',
+    '07': 'Remote, office or mixed – at a glance',
+    '08': 'Quarter report in one tap',
 }
 W, H, BAND = 1080, 1920, 330
 PRIMARY, DARK = (79, 70, 229), (30, 27, 75)
@@ -70,10 +80,13 @@ def compose(raw_path, caption, out_path):
 
 if __name__ == '__main__':
     raw_dir, out_dir = sys.argv[1], sys.argv[2]
+    english = len(sys.argv) > 3 and sys.argv[3] == 'en'
+    captions = CAPTIONS_EN if english else CAPTIONS
     os.makedirs(out_dir, exist_ok=True)
     for name in sorted(os.listdir(raw_dir)):
         number = name[:2]
-        if name.endswith('.png') and number in CAPTIONS:
-            caption = CAPTIONS[number] + (' – auch im Dunkelmodus' if 'dunkel' in name and number == '01' else '')
+        if name.endswith('.png') and number in captions:
+            dark = ('dark' in name or 'dunkel' in name) and number == '01'
+            caption = captions[number] + ((' – also in dark mode' if english else ' – auch im Dunkelmodus') if dark else '')
             compose(os.path.join(raw_dir, name), caption, os.path.join(out_dir, name))
             print('ok', name)
