@@ -77,7 +77,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y fakeroot rpm
-          packaging/linux/build-packages.sh dist/RemoteWorkTracker "${{ vars.RW_VERSION || '1.1.1' }}" dist-packages
+          packaging/linux/build-packages.sh dist/RemoteWorkTracker "${{ vars.RW_VERSION || '1.2.0' }}" dist-packages
 
       - name: Upload the Linux packages
         if: runner.os == 'Linux'
