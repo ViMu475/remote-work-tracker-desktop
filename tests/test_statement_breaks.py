@@ -133,5 +133,5 @@ class TestImportShowsStatementTime:
         added = client.post('/api/protokoll', data=json.dumps({'datum': '2026-02-13', 'start': '08:00', 'end': '17:00',
                                                                  'pause': 30}), content_type='application/json')
         assert added.status_code == 200
-        data = do_import(client, [session('2026-02-13', '08:00', '17:00')])
+        data = do_import(client, [session('2026-02-13', '07:30', '16:00')])     # other times: kept, to check
         assert data['imported_count'] == 0 and data['errors']

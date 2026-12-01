@@ -252,8 +252,17 @@ class TestApplyBatch:
         assert state['monatliche_historie'][0] == build_month_record(state, 'November', 2025)
 
     def test_an_open_month_that_clashes_with_typed_entries_is_rejected(self, state):
-        results = apply_batch(state, [item(2026, 3, month_sessions(2026, 3, 3), confirmed=True)])
+        sessions = month_sessions(2026, 3, 3, start='06:30', end='14:30')
+        results = apply_batch(state, [item(2026, 3, sessions, confirmed=True)])
         assert results[0]['status'] == 'rejected' and results[0]['codes'] == ['overlaps_existing'] * 2   # one per day
+
+    def test_typed_entries_with_the_statement_times_are_confirmed_not_a_clash(self, state):
+        day = workdays(2026, 3, 8)[6]
+        state['daily_records'][day] = [manual_entry(day, '08:00', '16:30')]
+        results = apply_batch(state, [item(2026, 3, [session(day, '08:00', '16:30')], confirmed=True)])
+        assert results[0]['status'] == 'imported'
+        only, = state['daily_records'][day]
+        assert only['source'] == 'pdf_import' and (only['startTime'], only['endTime']) == ('08:00', '16:30')
 
     def test_the_open_month_only_gets_daily_records(self, state):
         results = apply_batch(state, [item(2026, 3, free_march_sessions(), confirmed=True)])

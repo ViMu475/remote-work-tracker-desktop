@@ -263,17 +263,26 @@ class Driver:
             key = (s['date'], s['start_time'], s['end_time'])
             valid_day = datetime.datetime(d.year, d.month, d.day) <= m.now and is_workday(d)
             again = key in m.entries and key in m.imported      # same statement loaded again: corrected in place
-            # an edited import that this session overlaps is replaced (the earliest if several)
-            victims = sorted((k for k in m.entries if k[0] == s['date'] and k in m.edited and k not in added
+            # an earlier import (edited or not) that this session overlaps is replaced (the earliest if several);
+            # an own entry with exactly the same times is taken over (confirmed by the statement)
+            victims = sorted((k for k in m.entries if k[0] == s['date'] and k in m.imported and k not in added
                               and m.overlaps(s['date'], s['start_time'], s['end_time'], only=k)),
                              key=lambda k: k[1])
             victim = victims[0] if victims and not again else None
+            confirmed = (not again and victim is None and key in m.entries and key not in m.imported)
             if valid_day and again and not m.overlaps(s['date'], s['start_time'], s['end_time'], ignore=(s['start_time'], s['end_time'])):
                 total = net_hours(s['start_time'], s['end_time'], pauses[i])
                 m.entries[key] = (pauses[i], total if s['is_remote'] else 0.0, total)
                 m.edited.discard(key)
                 added.add(key)
                 updated += 1
+            elif valid_day and confirmed and not m.overlaps(s['date'], s['start_time'], s['end_time'], ignore=key[1:]):
+                total = net_hours(s['start_time'], s['end_time'], pauses[i])
+                m.entries[key] = (pauses[i], total if s['is_remote'] else 0.0, total)
+                m.imported.add(key)
+                m.edited.discard(key)
+                added.add(key)
+                m.obs['Eigener Eintrag vom Nachweis bestätigt'] += 1
             elif valid_day and victim and not m.overlaps(s['date'], s['start_time'], s['end_time'], ignore=victim[1:]):
                 m.obs['Bearbeiteter Import durch neuen Nachweis ersetzt'] += 1
                 del m.entries[victim]

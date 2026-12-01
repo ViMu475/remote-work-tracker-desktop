@@ -271,6 +271,10 @@ def state_issues(state, year, month, sessions):
     errors, warnings = [], []
     month_name = MONTH_NAMES[month - 1]
     manual = _manual_entries_state(state, year, month)
+    # an own entry with exactly the times of a statement session is confirmed by it, not a clash
+    keys = {(s['date'], s['start_time'], s['end_time']) for s in sessions}
+    for date, entries in manual['daily_records'].items():
+        manual['daily_records'][date] = [e for e in entries if (date, e.get('startTime'), e.get('endTime')) not in keys]
     clashes = sorted({s['date'] for s in sessions
                       if check_time_overlap(s['date'], s['start_time'], s['end_time'], manual)})
     for date in clashes:
@@ -342,8 +346,11 @@ def _replace_statement_entries(state, year, month, new_entries):
         new_by_day.setdefault(entry['datum'], []).append(entry)
 
     def replaced(e, date):
-        if not (isinstance(e, dict) and e.get('source') == 'pdf_import'):
+        if not isinstance(e, dict):
             return False
+        if e.get('source') != 'pdf_import':           # own entry: taken over only when the statement has the same times
+            return any(n['startTime'] == e.get('startTime') and n['endTime'] == e.get('endTime')
+                       for n in new_by_day.get(date, []))
         if not e.get('edited'):
             return True
         others = {'daily_records': {date: new_by_day.get(date, [])}}

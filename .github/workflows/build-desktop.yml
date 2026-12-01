@@ -77,7 +77,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y fakeroot rpm
-          packaging/linux/build-packages.sh dist/RemoteWorkTracker "${{ vars.RW_VERSION || '1.2.0' }}" dist-packages
+          VERSION=$(sed -n 's/^ *VERSION = "\(.*\)"/\1/p' config.py)     # single source: config.py
+          test -n "$VERSION"
+          packaging/linux/build-packages.sh dist/RemoteWorkTracker "$VERSION" dist-packages
 
       - name: Upload the Linux packages
         if: runner.os == 'Linux'
@@ -85,3 +87,22 @@ jobs:
         with:
           name: RemoteWorkTracker-Linux-packages
           path: dist-packages/*
+
+      - name: Pack the Windows program as a ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path config.py -Pattern '^\s*VERSION = "(.+)"').Matches[0].Groups[1].Value   # single source: config.py
+          if (-not $version) { throw 'no VERSION in config.py' }
+          New-Item -ItemType Directory -Force -Path dist-zip/RemoteWorkTracker | Out-Null
+          Copy-Item dist\RemoteWorkTracker.exe, README.md, LICENSE -Destination dist-zip/RemoteWorkTracker
+          Compress-Archive -Path dist-zip/RemoteWorkTracker -DestinationPath "dist-zip/RemoteWorkTracker-$version-Windows.zip" -CompressionLevel Optimal
+          Remove-Item -Recurse dist-zip/RemoteWorkTracker
+          Get-ChildItem dist-zip
+
+      - name: Upload the Windows ZIP
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RemoteWorkTracker-Windows-zip
+          path: dist-zip/*.zip

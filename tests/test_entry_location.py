@@ -197,17 +197,28 @@ class TestEditingAnImportedEntry:
         assert (day['startTime'], day['endTime'], day['source']) == ('08:30', '15:00', 'pdf_import')
         assert 'edited' not in day
 
-    def test_statement_does_not_replace_an_unedited_import_with_other_times(self, client):
-        import_sessions(client, [session('2026-03-11', '08:00', '16:00', remote=False)])
-        result = import_sessions(client, [session('2026-03-11', '09:00', '15:00', remote=False)])
-        assert result['imported_count'] == 0 and result['updated_count'] == 0 and len(result['errors']) == 1
+    def test_newer_statement_replaces_an_unedited_import_with_other_times(self, client):
+        # the time system corrected the booking (other end, other place): the newer statement wins
+        import_sessions(client, [session('2026-03-11', '08:00', '15:00', remote=True)])
+        result = import_sessions(client, [session('2026-03-11', '08:00', '16:00', remote=False)])
+        assert result['imported_count'] == 0 and result['updated_count'] == 1 and result['errors'] == []
         day, = entries(result['state'], '2026-03-11')
-        assert (day['startTime'], day['endTime']) == ('08:00', '16:00')
+        assert (day['startTime'], day['endTime'], day['location']) == ('08:00', '16:00', 'office')
+        assert day['remoteStundenHeute'] == 0
+
+    def test_own_entry_with_the_statement_times_is_confirmed(self, client):
+        log(client, datum='2026-03-11', start='08:00', end='16:00', pause=30, location='remote')
+        result = import_sessions(client, [session('2026-03-11', '08:00', '16:00', remote=True)])
+        assert result['errors'] == [] and result['confirmed_count'] == 1 and result['imported_count'] == 0
+        assert 'eigene Einträge bestätigt' in result['message']
+        day, = entries(result['state'], '2026-03-11')
+        assert day['source'] == 'pdf_import'
 
     def test_statement_never_replaces_a_manual_entry(self, client):
         log(client, datum='2026-03-11', start='08:00', end='12:00', pause=0, location='office')
         result = import_sessions(client, [session('2026-03-11', '09:00', '15:00', remote=False)])
         assert result['imported_count'] == 0 and len(result['errors']) == 1
+        assert 'Eigener Eintrag 08:00-12:00 weicht vom Nachweis 09:00-15:00 ab' in result['errors'][0]
         day, = entries(result['state'], '2026-03-11')
         assert 'source' not in day and day['endTime'] == '12:00'
 
@@ -302,3 +313,97 @@ class TestGermanNumbers:
         signed = JS[JS.index('function signedHours'):]
         assert "nf(n, 2)" in signed[:signed.index('\n}\n')]
         assert '.toFixed(2)}h' not in JS                   # every visible hour value goes through nf()
+
+
+# ── Newer statement over older data (regression: corrected booking kept the old version) ──
+
+class TestNewerStatementOverOlderData:
+    """A newer statement of the same month must leave the app exactly at the statement's bookings.
+
+    Scenario (invented values): an earlier statement booked a day remote with an early end; the user typed
+    two later days by hand. The newer statement corrects the first day (later end, office) and books the
+    two typed days with exactly the typed times. Before the fix this gave three overlap errors and kept
+    the old version of the corrected day (remote quota too high).
+    """
+    OLD = [session('2026-03-09', '08:00', '15:00', remote=True),
+           session('2026-03-10', '08:00', '16:30', remote=False)]
+    NEW = [session('2026-03-09', '08:00', '16:00', remote=False),      # corrected: end and place
+           session('2026-03-10', '08:00', '16:30', remote=False),      # unchanged
+           session('2026-03-11', '08:00', '17:00', remote=True),       # typed by hand before, same times
+           session('2026-03-12', '09:00', '17:00', remote=True)]       # typed by hand before, same times
+
+    def setup(self, client):
+        import_sessions(client, self.OLD)
+        log(client, datum='2026-03-11', start='08:00', end='17:00', pause=30, location='remote')
+        log(client, datum='2026-03-12', start='09:00', end='17:00', pause=30, location='remote')
+
+    def bookings(self, state):
+        return sorted((d, e['startTime'], e['endTime'], e['location'])
+                      for d in ('2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12')
+                      for e in entries(state, d))
+
+    def expected(self):
+        return sorted((s['date'], s['start_time'], s['end_time'], 'remote' if s['is_remote'] else 'office')
+                      for s in self.NEW)
+
+    def test_no_errors_and_the_app_matches_the_statement(self, client):
+        self.setup(client)
+        result = import_sessions(client, self.NEW)
+        assert result['errors'] == []
+        assert (result['imported_count'], result['updated_count'], result['confirmed_count']) == (0, 2, 2)
+        assert self.bookings(result['state']) == self.expected()
+
+    def test_remote_hours_follow_the_corrected_day(self, client):
+        self.setup(client)
+        state = import_sessions(client, self.NEW)['state']
+        assert entries(state, '2026-03-09')[0]['remoteStundenHeute'] == 0
+        remote = sum(e['remoteStundenHeute'] for d in ('2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12')
+                     for e in entries(state, d))
+        assert remote == pytest.approx(8.5 + 7.5)                  # only the two remote days (11th, 12th), 30 min break each
+
+    def test_loading_the_newer_statement_again_changes_nothing(self, client):
+        self.setup(client)
+        first = import_sessions(client, self.NEW)['state']
+        again = import_sessions(client, self.NEW)
+        assert again['errors'] == [] and again['imported_count'] == 0
+        assert self.bookings(again['state']) == self.bookings(first)
+
+    def test_an_older_statement_after_the_newer_one_does_not_bring_back_old_times(self, client):
+        # a statement is the authority for its own bookings; reloading the older one replaces again, but
+        # the newer one loaded afterwards restores the correct state – order of loading never leaves both
+        self.setup(client)
+        import_sessions(client, self.NEW)
+        import_sessions(client, self.OLD)
+        state = import_sessions(client, self.NEW)['state']
+        assert self.bookings(state) == self.expected()
+        assert all(len(entries(state, d)) == 1 for d in ('2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12'))
+
+    def test_own_entry_with_other_times_is_kept_and_named_in_the_error(self, client):
+        import_sessions(client, self.OLD)
+        log(client, datum='2026-03-11', start='08:00', end='12:00', pause=0, location='remote')
+        result = import_sessions(client, self.NEW)
+        assert any('2026-03-11' in e and 'Eigener Eintrag 08:00-12:00' in e for e in result['errors'])
+        day, = entries(result['state'], '2026-03-11')
+        assert day['endTime'] == '12:00' and 'source' not in day
+        assert len(result['errors']) == 1                          # the other days import cleanly
+
+    def test_split_day_corrected_part_replaces_only_its_own_import(self, client):
+        import_sessions(client, [session('2026-03-13', '08:00', '11:00', remote=True),
+                                 session('2026-03-13', '12:00', '16:00', remote=False)])
+        result = import_sessions(client, [session('2026-03-13', '08:00', '11:30', remote=True),
+                                          session('2026-03-13', '12:00', '16:00', remote=False)])
+        assert result['errors'] == []
+        assert sorted((e['startTime'], e['endTime']) for e in entries(result['state'], '2026-03-13')) == \
+            [('08:00', '11:30'), ('12:00', '16:00')]
+
+    def test_two_sessions_of_one_request_never_replace_each_other(self, client):
+        result = import_sessions(client, [session('2026-03-13', '08:00', '12:00'),
+                                          session('2026-03-13', '11:00', '15:00')])
+        assert result['imported_count'] == 1 and len(result['errors']) == 1
+        assert [(e['startTime'], e['endTime']) for e in entries(result['state'], '2026-03-13')] == [('08:00', '12:00')]
+
+    def test_flextime_monitor_counts_the_corrected_day_once(self, client):
+        self.setup(client)
+        state = import_sessions(client, self.NEW)['state']
+        nets = [e['totalStundenHeute'] for d in ('2026-03-09',) for e in entries(state, d)]
+        assert nets == [pytest.approx(7.5)]                        # 08:00-16:00 minus 30 min, once

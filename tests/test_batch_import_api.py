@@ -125,10 +125,10 @@ class TestAnalyze:
 
     def test_warnings_and_state_information_are_in_the_report(self, client, parser):
         long_day = [session(workdays(2025, 11, 1)[0], '07:00', '19:00')]
-        parser.table.update({'a.pdf': analysis(2025, 11, long_day), 'm.pdf': analysis(2026, 3, month_sessions(2026, 3, 1))})
+        parser.table.update({'a.pdf': analysis(2025, 11, long_day), 'm.pdf': analysis(2026, 3, month_sessions(2026, 3, 1, start='06:30', end='14:30'))})
         by_name = {r['filename']: r for r in upload(client, ['a.pdf', 'm.pdf']).get_json()['reports']}
         assert by_name['a.pdf']['status'] == 'warning' and by_name['a.pdf']['warnings'][0]['code'] == 'long_day'
-        assert by_name['m.pdf']['status'] == 'error'            # 2026-03-02 clashes with an entry of the sample state
+        assert by_name['m.pdf']['status'] == 'error'            # 2026-03-02 clashes with an entry of the sample state (other times)
         assert by_name['m.pdf']['target'] == 'daily'
 
     def test_analysis_does_not_wait_for_the_state_lock(self, client, parser):

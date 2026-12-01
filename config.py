@@ -69,7 +69,7 @@ class Config:
     # signed cookies. If that ever changes, add a random per-installation key then;
     # never a built-in default (it would allow forged cookies).
     DATA_FILE = resolve_data_file()
-    VERSION = "1.2.0"
+    VERSION = "1.2.1"
     
     # Gemini Configuration
     GOOGLE_API_KEY = os.environ.get('GOOGLE_API_KEY')

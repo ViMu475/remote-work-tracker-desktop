@@ -272,6 +272,7 @@ def import_pdf_sessions():
     updated_count = 0
     errors = []
     added_ids = set()
+    confirmed_count = 0
 
     # The statement lists the booked time (from-to); its "Istz" column is that time minus the legal
     # break. The break of a day is derived from all of its sessions, then stored as the pause.
@@ -309,18 +310,26 @@ def import_pdf_sessions():
             if not isinstance(day_list, list):
                 day_list = [] if day_list is None else ([day_list] if isinstance(day_list, dict) else [])
 
-            # Loading the same statement again corrects the earlier import in place (same day, start, end).
-            # An imported entry the user edited (e.g. a missing clock-out filled in) is replaced by a
-            # newer statement whose session overlaps it: the statement is the authority again. If several
-            # overlap, the earliest is replaced. Unedited imports, entries made by hand and sessions added
-            # by this request are never replaced; an overlap with them is still an error.
+            # The statement is the authority for its bookings:
+            # - an earlier import of the same session (day, start, end) is corrected in place;
+            # - an earlier import (edited by hand or not) that a session overlaps is replaced, e.g. after
+            #   the time system corrected a booking; if several overlap, the earliest is replaced;
+            # - an entry made by hand with exactly the same times is taken over (confirmed by the statement).
+            # An entry made by hand with other times is never replaced: that stays an error to check.
+            # Sessions added by this request are never replaced.
+            def overlapping(entry):
+                return bool(check_time_overlap(datum, start, end, {'daily_records': {datum: [entry]}}))
             same = next((e for e in day_list if isinstance(e, dict) and e.get('source') == 'pdf_import'
                          and e.get('startTime') == start and e.get('endTime') == end), None)
             if same is None:
-                edited = [e for e in day_list if isinstance(e, dict) and e.get('source') == 'pdf_import'
-                          and e.get('edited') and e.get('id') not in added_ids
-                          and check_time_overlap(datum, start, end, {'daily_records': {datum: [e]}})]
-                same = min(edited, key=lambda e: str(e.get('startTime'))) if edited else None
+                imported = [e for e in day_list if isinstance(e, dict) and e.get('source') == 'pdf_import'
+                            and e.get('id') not in added_ids and overlapping(e)]
+                same = min(imported, key=lambda e: str(e.get('startTime'))) if imported else None
+            confirmed_manual = None
+            if same is None:
+                confirmed_manual = next((e for e in day_list if isinstance(e, dict) and e.get('source') != 'pdf_import'
+                                         and e.get('startTime') == start and e.get('endTime') == end), None)
+                same = confirmed_manual
             if same is not None:
                 day_list.remove(same)
                 state['daily_records'][datum] = day_list
@@ -330,7 +339,12 @@ def import_pdf_sessions():
                 if same is not None:
                     day_list.append(same)
                     state['daily_records'][datum] = day_list
-                errors.append(f"{datum}: {overlap_error}")
+                own = [e for e in day_list if isinstance(e, dict) and e.get('source') != 'pdf_import' and overlapping(e)]
+                if own:
+                    times = ', '.join(f"{e.get('startTime')}-{e.get('endTime')}" for e in own)
+                    errors.append(f"{datum}: Eigener Eintrag {times} weicht vom Nachweis {start}-{end} ab – bitte prüfen")
+                else:
+                    errors.append(f"{datum}: {overlap_error}")
                 continue
 
             pause = pauses[session_index]
@@ -359,7 +373,9 @@ def import_pdf_sessions():
             day_list.append(new_entry)
             added_ids.add(entry_id)
             state['daily_records'][datum] = day_list
-            if same is not None:
+            if confirmed_manual is not None:
+                confirmed_count += 1
+            elif same is not None:
                 updated_count += 1
             else:
                 imported_count += 1
@@ -394,6 +410,8 @@ def import_pdf_sessions():
     msg = f"{imported_count} Sessions importiert"
     if updated_count:
         msg += f", {updated_count} bestehende korrigiert"
+    if confirmed_count:
+        msg += f", {confirmed_count} eigene Einträge bestätigt"
     if errors:
         msg += f" ({len(errors)} Fehler)"
 
@@ -402,6 +420,7 @@ def import_pdf_sessions():
         'message': msg,
         'imported_count': imported_count,
         'updated_count': updated_count,
+        'confirmed_count': confirmed_count,
         'errors': errors,
         'state': state
     })
