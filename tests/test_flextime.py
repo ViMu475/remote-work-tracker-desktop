@@ -284,12 +284,14 @@ class TestFrontend:
         de, en = self.keys('de'), self.keys('en')
         assert de == en and {'flex_title', 'flex_chart_empty', 'flex_quarter_end', 'flex_legend_total', 'err_flex'} <= de
 
-    def test_dialog_button_and_handlers_exist(self):
-        for element in ('flex-chart-modal', 'flex-chart-body', 'btn-flex-chart'):
+    def test_view_button_and_handlers_exist(self):
+        # 1.3.0: the trend is its own view of the sidebar ("Gleitzeit-Verlauf") instead of a dialog
+        for element in ('view-flex', 'flex-chart-body', 'btn-flex-chart'):
             assert f'id="{element}"' in HTML
-        for handler in ('handleFlexChart', 'closeFlexChart', 'renderFlexChart'):
+        for handler in ('handleFlexChart', 'renderFlexChart', 'showView'):
             assert f'function {handler}' in JS
-        assert 'handleFlexChart()' in HTML and 'closeFlexChart()' in HTML
+        assert "showView('flex')" in HTML and 'flex-chart-modal' not in HTML
+        assert "if (name === 'flex') handleFlexChart();" in JS
 
     def test_the_report_shows_the_chart_and_the_flextime_lines(self):
         body = JS.split('function renderFinalReport')[1].split('function signedHours')[0]

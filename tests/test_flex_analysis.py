@@ -361,7 +361,7 @@ class TestFrontend:
     def test_functions_and_elements_exist(self):
         for function in ('renderFlexAdvice', 'renderFlexMonth', 'loadFlexMonth', 'flexBadge', 'tp', 'adviceParams'):
             assert f'function {function}' in JS
-        assert 'flex-chart-modal' in HTML and 'min(96vw,56rem)' in HTML
+        assert 'id="flex-chart-body"' in HTML and 'data-view="flex"' in HTML      # 1.3.0: a view, no dialog
 
     def test_the_chart_draws_both_bands_and_their_limit_lines(self):
         body = JS.split('function renderFlexChart')[1].split('async function handleFlexChart')[0]

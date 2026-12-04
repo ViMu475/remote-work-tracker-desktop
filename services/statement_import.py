@@ -26,6 +26,7 @@ from services.calculation import (
 from services.final_report import normalize_history
 from services.flex_service import record_flex
 from services.flex_monitor import statement_order
+from services import statement_check
 from services.history_service import (
     build_month_record,
     month_prefix,
@@ -197,14 +198,15 @@ def failed_report(filename, code, detail=None):
     """Report for a file that could not be analysed at all (wrong type, too large, unreadable)."""
     return _finalize({'filename': filename, 'year': None, 'month': None, 'month_name': None, 'key': None,
                       'errors': [_issue(code, detail=detail)], 'warnings': [], 'summary': {}, 'sessions': [],
-                      'flex_balance': None, 'quote': None, 'target': None})
+                      'flex_balance': None, 'quote': None, 'target': None,
+                      'day_info': [], 'messages': [], 'key_date': None, 'checks': []})
 
 
 def review_statement(analysis, filename, today=None):
     """Report for ONE statement from `PDFService.analyze_pdf` (see the module docstring)."""
     report = {'filename': filename, 'year': None, 'month': None, 'month_name': None, 'key': None,
               'errors': [], 'warnings': [], 'summary': {}, 'sessions': [], 'flex_balance': None,
-              'quote': None, 'target': None}
+              'quote': None, 'target': None, 'day_info': [], 'messages': [], 'key_date': None, 'checks': []}
     if not isinstance(analysis, dict) or not analysis.get('success'):
         message = analysis.get('message') if isinstance(analysis, dict) else None
         report['errors'].append(_issue('parse_failed', detail=message))
@@ -226,6 +228,13 @@ def review_statement(analysis, filename, today=None):
 
     report['sessions'] = analysis.get('sessions') if isinstance(analysis.get('sessions'), list) else []
     report['flex_balance'] = clean_flex_balance(analysis.get('flex_balance'))
+    # statement check (services/statement_check.py): only warns, never an error of the import
+    report['day_info'] = list(statement_check.clean_day_info(analysis.get('day_info')).values())
+    report['messages'] = statement_check.clean_messages(analysis.get('messages'))
+    report['key_date'] = _iso_date(analysis.get('key_date'))
+    if report['key']:
+        report['checks'] = [f for f in statement_check.check(report['day_info'], report['sessions'], report['messages'])
+                            if f['date'][:7] == report['key']]
     if report['key']:
         errors, warnings, summary = review_sessions(year, month, report['sessions'], today)
         report['errors'] += errors
@@ -295,6 +304,10 @@ def annotate_with_state(report, state):
         report['errors'] += errors
         report['warnings'] += warnings
         _finalize(report)
+    if report.get('key') and (report.get('day_info') or report.get('messages')) and state.get('statement_check_settings'):
+        report['checks'] = [f for f in statement_check.check(report['day_info'], report['sessions'], report['messages'],
+                                                             state.get('statement_check_settings'))
+                            if f['date'][:7] == report['key']]
     if report.get('key'):
         report['target'] = 'history' if _is_closed(state, report['year'], report['month']) else 'daily'
         report['quote'] = _existing_quote(state, report['year'], report['month'])
@@ -406,8 +419,23 @@ def _import_month(state, item, today, now_ms):
         target, quartal = 'history', record['quartal']
     entries = sum(len(v) for k, v in state['daily_records'].items()
                   if isinstance(k, str) and k.startswith(month_prefix(month_name, year)))
+    checks = store_statement_checks(state, year, month, item)
     return {'key': key, 'filename': item.get('filename'), 'status': 'imported', 'codes': [w['code'] for w in warnings],
-            'target': target, 'entries': entries}, quartal
+            'target': target, 'entries': entries, 'checks': checks}, quartal
+
+
+def store_statement_checks(state, year, month, item):
+    """Check the statement of a month again and keep the findings (also for the single import).
+
+    `item` carries what the parser read: `day_info`, `messages`, `sessions`, `key_date`. Without day lines and
+    messages (an older browser page, the AI fallback) nothing is stored. Returns the findings of the month.
+    """
+    if not isinstance(item, dict) or not (item.get('day_info') or item.get('messages')):
+        return []
+    findings = statement_check.check(item.get('day_info'), item.get('sessions'), item.get('messages'),
+                                     state.get('statement_check_settings'))
+    stored = statement_check.store(state, year, month, findings, item.get('key_date'))
+    return stored['findings']
 
 
 def apply_batch(state, months, today=None):

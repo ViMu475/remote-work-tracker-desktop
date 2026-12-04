@@ -4,7 +4,7 @@ import shutil
 import threading
 from datetime import datetime, timezone
 from config import Config
-from services import flex_monitor
+from services import dashboard, flex_monitor
 from services.calculation import (
     get_current_month_from_system, 
     get_quartal_for_month, 
@@ -248,6 +248,12 @@ class StateService:
         except Exception as e:          # never let the monitor break loading or saving
             print(f"Fehler in der Gleitzeit-Überwachung: {e}")
             state['flex_monitor'] = {'available': False}
+        # the overview page (calendar, weeks, quota, flextime trend): derived data as well
+        try:
+            state['dashboard'] = dashboard.compute(state)
+        except Exception as e:          # never let the overview break loading or saving
+            print(f"Fehler in der Übersicht: {e}")
+            state['dashboard'] = {}
 
     def initialisiere_monat(self, state, monat_name: str, should_save: bool = True):
         monat_nummer = Config.MONATS_NUMMERN[monat_name]

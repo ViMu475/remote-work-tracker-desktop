@@ -280,7 +280,10 @@ class TestEntryForm:
         assert key in keys(language_block('de')) and key in keys(language_block('en'))
 
     def test_all_texts_used_by_the_form_are_in_the_page(self):
-        for key in re.findall(r'data-i18n="(\w+)"', HTML[HTML.index('id="log-title"'):HTML.index('id="day-history-title"')]):
+        form = HTML[HTML.index('<dialog id="entry-modal"'):]          # 1.3.0: the form is a dialog
+        form = form[:form.index('</dialog>')]
+        assert 'id="log-title"' in form and 'id="input-location"' in form
+        for key in re.findall(r'data-i18n="(\w+)"', form):
             assert key in keys(language_block('de')), key
 
     def test_script_uses_only_elements_that_exist(self):

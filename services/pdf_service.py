@@ -77,6 +77,63 @@ def credited_hours(line):
     return -hours if minus else hours
 
 
+_TIME = r'\d{1,2}:\d{2}'
+_POSTING = re.compile(r'(?:Time Postings|Zeitbuchungen)', re.IGNORECASE)
+# a booking with only one time: "Time Postings : At work 07:30 :" (clock-out missing) or
+# "Time Postings : At work : 16:00" (clock-in missing); the ":" stands for the empty column
+_INCOMPLETE_END = re.compile(r'(?:Time Postings|Zeitbuchungen)\s*:\s*(.+?)\s+(' + _TIME + r')\s+:(?!\d)', re.IGNORECASE)
+_INCOMPLETE_START = re.compile(r'(?:Time Postings|Zeitbuchungen)\s*:\s*(.+?)\s+:\s+(' + _TIME + r')', re.IGNORECASE)
+# the type of a day line ("Time Postings : At work", "Leave", "Flexitime Compensation", a holiday name):
+# everything up to the first time or number
+_DAY_TYPE = re.compile(r'^(.*?)(?:(?:^|\s+)(?::\s*)?' + _TIME + r'|(?:^|\s+)\d+,\d{2}|\s*$)')
+# an absence on a continuation line: "Leave 12:00 16:00 4,00"
+_ABSENCE_CONTINUATION = re.compile(r'^\s*([A-Za-zÄÖÜäöüß][^:]*?)\s+' + _TIME + r'\s+' + _TIME)
+_MESSAGES_END = re.compile(r'^\s*(?:Overview for the period|Absence Entitlements|Appendix|Übersicht für den Zeitraum|'
+                           r'Abwesenheitskontingente|Anhang)', re.IGNORECASE)
+_NOT_ABSENCE = ('off', 'frei', 'arbeitsfrei')
+_MESSAGES_HEADER = re.compile(r'^\s*(?:Messages|Meldungen|Nachrichten)\s*$', re.IGNORECASE)
+_MESSAGE_LINE = re.compile(r'^\s*(\d{2})\.(\d{2})\.(\d{4})\s+([A-Za-zÄÖÜäöüß].*?)\s*$')
+_MESSAGE_TYPE = re.compile(r'\s+(?:Note|Notiz|Hinweis|Information|Info|Error|Fehler|Warning|Warnung)$', re.IGNORECASE)
+_MESSAGE_HOURS = re.compile(r'\s+\d{1,3}(?:\.\d{3})*,\d{2}-?$')
+
+
+def _hours(value, minus):
+    hours = float(value.replace('.', '').replace(',', '.'))
+    return -hours if minus else hours
+
+
+def parse_message(line):
+    """(ISO date, text) of a line in the "Messages" section ("05.03.2031 Pair automatically delimited Note"), or None.
+
+    The type column (Note, ...) and the hours column are not part of the text.
+    """
+    m = _MESSAGE_LINE.match(line)
+    if not m:
+        return None
+    text = m.group(4)
+    if re.match(r'(?:Page|Seite)\b', text, re.IGNORECASE):
+        return None
+    try:
+        date = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1))).date().isoformat()
+    except ValueError:
+        return None
+    text = _MESSAGE_TYPE.sub('', text)
+    text = _MESSAGE_HOURS.sub('', text).strip()
+    return (date, text) if text else None
+
+
+def day_line_numbers(line):
+    """(hours, planned, credited) of a day line; columns Hrs, Plnd, Skel., Flex, OT from the end of the line.
+
+    A day line without numbers (public holiday, "off") has no target: planned 0, the others None.
+    """
+    numbers = _DAY_NUMBER.findall(line)
+    if len(numbers) < 4:
+        return None, 0.0, None
+    hours = _hours(*numbers[-5]) if len(numbers) >= 5 else None
+    return hours, _hours(*numbers[-4]), _hours(*numbers[-3])
+
+
 class PDFService:
     def __init__(self):
         self.model = None
@@ -96,7 +153,9 @@ class PDFService:
         # Try local parsing first (faster, no API needed)
         if PDFPLUMBER_AVAILABLE:
             result = self._parse_sap_timestatement(pdf_path)
-            if result['success'] and result['sessions']:
+            # also a statement whose bookings are all incomplete: the statement check reports them
+            if result['success'] and (result['sessions'] or any(
+                    d['incomplete'] or d['unread_lines'] for d in result.get('day_info') or [])):
                 return result
             print(f"Local parsing found no sessions, trying Gemini...")
 
@@ -249,10 +308,46 @@ class PDFService:
             lines = full_text.split('\n')
             current_day = None
             credited = {}       # ISO date -> hours the time system credited that day
+            day_info = {}       # ISO date -> what the statement says about that day (see statement_check.py)
+            messages = []       # [{date, text}] from the "Messages" section
+            in_messages = False
 
             day_start = re.compile(r'^\s*(\d{2})\s+' + weekdays + r'\b', re.IGNORECASE)
 
+            def iso_day(day):
+                try:
+                    return datetime(year, month, day).date().isoformat()
+                except (ValueError, TypeError):
+                    return None
+
+            def info_for(day):
+                iso = iso_day(day) if day else None
+                if iso is None:
+                    return None
+                return day_info.setdefault(iso, {'date': iso, 'planned': None, 'credited': None, 'hours': None,
+                                                 'absences': [], 'incomplete': [], 'unread_lines': 0})
+
+            def add_hours(info, line, after):
+                """The Hrs column of a booking line: the first number after its times."""
+                if info is None:
+                    return
+                numbers = _DAY_NUMBER.findall(line[after:])
+                if numbers:
+                    info['hours'] = round((info['hours'] or 0.0) + _hours(*numbers[0]), 2)
+
             for line in lines:
+                if _MESSAGES_HEADER.match(line):
+                    in_messages = True
+                    continue
+                if in_messages and _MESSAGES_END.match(line):
+                    in_messages = False
+                    continue
+                if in_messages:
+                    message = parse_message(line)
+                    if message:
+                        messages.append({'date': message[0], 'text': message[1]})
+                    continue
+
                 # Every day line starts a new day, also lines without a booking of their own
                 # (flextime compensation, holiday): a following continuation line belongs to THAT day.
                 day_line = day_start.match(line)
@@ -264,6 +359,19 @@ class PDFService:
                             credited[datetime(year, month, current_day).date().isoformat()] = hours
                         except ValueError:
                             pass
+                    info = info_for(current_day)
+                    if info is not None:
+                        _, planned, skel = day_line_numbers(line)
+                        info['planned'], info['credited'] = planned, skel
+                        kind = _DAY_TYPE.match(line[day_line.end():].strip()).group(1).strip()
+                        if kind and not _POSTING.match(kind) and kind.lower() not in _NOT_ABSENCE \
+                                and kind not in info['absences']:
+                            info['absences'].append(kind)
+                elif current_day and not _POSTING.search(line):
+                    absence = _ABSENCE_CONTINUATION.match(line)
+                    info = info_for(current_day) if absence else None
+                    if info is not None and absence.group(1).strip() not in info['absences']:
+                        info['absences'].append(absence.group(1).strip())
 
                 # Try first pattern (with day number)
                 match1 = pattern1.search(line)
@@ -287,6 +395,7 @@ class PDFService:
                             'is_remote': is_remote,
                             'type': work_type
                         })
+                        add_hours(info_for(day), line, match1.end())
                     except ValueError:
                         continue
                     continue
@@ -313,8 +422,30 @@ class PDFService:
                                 'is_remote': is_remote,
                                 'type': work_type
                             })
+                            add_hours(info_for(current_day), line, match2.end())
                         except ValueError:
                             continue
+                    continue
+
+                # A booking line that is not a pair of times: only one time (clock-in or clock-out
+                # missing), or a format this parser does not know. Both are reported, never dropped silently.
+                if _POSTING.search(line):
+                    info = info_for(current_day)
+                    if info is None:
+                        continue
+                    end_missing = _INCOMPLETE_END.search(line)
+                    start_missing = None if end_missing else _INCOMPLETE_START.search(line)
+                    if len(re.findall(_TIME, line)) == 1 and (end_missing or start_missing):
+                        found = end_missing or start_missing
+                        info['incomplete'].append({
+                            'missing': 'end' if end_missing else 'start',
+                            'start': found.group(2) if end_missing else None,
+                            'end': found.group(2) if start_missing else None,
+                            'type': found.group(1).strip(),
+                            'is_remote': is_remote_work(found.group(1)),
+                        })
+                    else:
+                        info['unread_lines'] += 1
 
             # Sort by date and time
             sessions.sort(key=lambda x: (x['date'], x['start_time']))
@@ -336,6 +467,9 @@ class PDFService:
 
             return {
                 "success": True,
+                "day_info": [day_info[d] for d in sorted(day_info)],
+                "messages": messages,
+                "key_date": parse_key_date(full_text),
                 "message": f"Parsed SAP TimeStatement. Found {len(sessions)} sessions ({remote_count} remote, {office_count} office).",
                 "sessions": sessions,
                 "flex_balance": flex_balance,

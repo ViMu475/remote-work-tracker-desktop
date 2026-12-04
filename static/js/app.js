@@ -2,6 +2,7 @@ let trackerState = null;
 let editingEntryId = null;
 let extractedPdfSessions = [];
 let extractedFlexBalance = null;
+let extractedStatementCheck = null;   // what the statement check needs at the import (day lines, messages, month)
 
 const MONATS_NUMMERN = {
     "Januar": 1, "Februar": 2, "März": 3, "April": 4, "Mai": 5, "Juni": 6,
@@ -114,6 +115,40 @@ const translations = {
         batch_select_warning: 'Trotz Warnung importieren',
         batch_result_imported: 'Importiert',
         batch_result_rejected: 'Abgelehnt',
+        chk_incomplete_days: '{n} Tage unvollständig', chk_hints: '{n} Hinweise zum Nachweis',
+        chk_only_warning: 'Nur ein Hinweis: Übernehmen bleibt möglich. Fehlende Zeiten können Sie danach in der Tageshistorie nachtragen oder als geprüft markieren.',
+        chk_ack: 'Geprüft', chk_unack: 'Rückgängig', chk_acked: 'geprüft', chk_no_entry: 'Kein Eintrag für diesen Tag',
+        chk_ack_aria: 'Als geprüft markieren', chk_err: 'Fehler beim Speichern der Prüfung: ',
+        fmon_statement_incomplete: 'Nachweis unvollständig: {n} Tage – Gleitzeit kann abweichen',
+        fmon_statement_incomplete_one: 'Nachweis unvollständig: 1 Tag – Gleitzeit kann abweichen',
+        // 1.3.0 dashboard layout
+        skip_to_content: 'Zum Inhalt springen', nav_label: 'Bereiche', nav_menu: 'Menü', nav_overview: 'Übersicht', nav_entries: 'Einträge',
+        nav_reports: 'Berichte', nav_open: 'Offene Punkte', nav_group_data: 'Daten', nav_pdf: 'PDF importieren', nav_export: 'Export',
+        nav_group_app: 'App', nav_local: 'Daten nur lokal', nav_appearance: 'Darstellung', nav_open_badge: '{n} offene Tage',
+        add_entry: 'Eintrag hinzufügen', more_menu: 'Weitere Aktionen', prev_month: 'Vorheriger Monat', next_month: 'Nächster Monat',
+        export_desc: 'Der angezeigte Monat als Tabelle (CSV) oder als PDF-Bericht.',
+        backup_desc: 'Sichert alle Daten in einer JSON-Datei auf diesem Rechner oder stellt sie daraus wieder her.',
+        pill_ok: 'Grün · im Rahmen', pill_warn: 'Gelb · knapp', pill_err: 'Rot · über der Grenze',
+        pill_neg_warn: 'Gelb · stark im Minus', pill_neg_err: 'Rot · stark im Minus', pill_quota_err: 'Rot · über Limit',
+        db_statement_line: 'Nachweis {date}: {balance}', db_since_line: 'seitdem {delta}', db_limit_line: 'Grenze am Monatsende {limit} h',
+        db_trend_label: 'Gleitzeit-Verlauf bis heute', db_trend_today: 'heute', db_no_flex: 'Noch kein Gleitzeit-Saldo – Zeitnachweis importieren.',
+        db_quota: 'Remote-Quote', db_of: 'von {q} %', db_room: 'Spielraum', db_over: 'Über Limit',
+        db_quota_text: '{pct} % von höchstens {q} % (Remote {remote} von {max})',
+        db_hours: 'Stunden {month}', db_until_today: '/ {h} h bis heute', db_of_month: '/ {h} h Soll', db_week: 'KW',
+        db_bars_label: 'Stunden pro Kalenderwoche', db_bar_text: 'KW {week}: Remote {remote} h, Büro {office} h',
+        legend_office: 'Büro', db_calendar: 'Kalender {month}',
+        cal_remote: 'Remote', cal_office: 'Büro', cal_mixed: 'Gemischt', cal_red: 'unvollständig', cal_yellow: 'prüfen',
+        cal_free: 'frei/Feiertag', cal_flex_day: 'Gleittag', cal_leave: 'Urlaub', cal_none: 'kein Eintrag', cal_future: 'offen', cal_today: 'heute',
+        db_open_title: 'Offene Punkte im Nachweis', db_open_days: '{n} Tage', db_open_one_day: '1 Tag',
+        db_open_none: 'Keine offenen Punkte: Alle Tage im Nachweis sind vollständig oder geprüft.',
+        db_open_hint: 'Hinweis: Solange Tage offen sind, kann der Gleitzeit-Saldo vom Nachweis abweichen.',
+        db_open_more: 'und {n} weitere – alle unter „Offene Punkte“', db_edit: 'Bearbeiten', db_edit_aria: 'Bearbeiten: {day}',
+        level_red: 'rot', level_yellow: 'gelb', open_checked: 'Bereits geprüft ({n})',
+        db_recent: 'Letzte Einträge', db_show_all: 'Alle anzeigen', col_place: 'Ort', col_time: 'Zeit / Hinweis', col_actual: 'Ist',
+        col_balance: 'Saldo',
+        about_btn: 'Über die App', about_title: 'Über die App', about_version: 'Version', about_author: 'Autor',
+        about_project: 'Projekt', about_license: 'Lizenz', about_privacy: 'Datenschutzerklärung', about_contact: 'Kontakt',
+        about_qr: 'QR-Code: Projekt auf GitHub',
         issue_not_pdf: 'Keine PDF-Datei',
         issue_file_too_large: 'Datei zu groß (max. 10 MB)',
         issue_parse_failed: 'Nachweis nicht lesbar: {detail}',
@@ -299,6 +334,40 @@ const translations = {
         batch_select_warning: 'Import despite warnings',
         batch_result_imported: 'Imported',
         batch_result_rejected: 'Rejected',
+        chk_incomplete_days: '{n} days incomplete', chk_hints: '{n} notes on the statement',
+        chk_only_warning: 'Only a warning: you can still take the statement over. Add missing times afterwards in the day history or mark them as checked.',
+        chk_ack: 'Checked', chk_unack: 'Undo', chk_acked: 'checked', chk_no_entry: 'No entry for this day',
+        chk_ack_aria: 'Mark as checked', chk_err: 'Error saving the check: ',
+        fmon_statement_incomplete: 'Statement incomplete: {n} days – flextime may differ',
+        fmon_statement_incomplete_one: 'Statement incomplete: 1 day – flextime may differ',
+        // 1.3.0 dashboard layout
+        skip_to_content: 'Skip to content', nav_label: 'Sections', nav_menu: 'Menu', nav_overview: 'Overview', nav_entries: 'Entries',
+        nav_reports: 'Reports', nav_open: 'Open items', nav_group_data: 'Data', nav_pdf: 'Import PDF', nav_export: 'Export',
+        nav_group_app: 'App', nav_local: 'Data stays on this computer', nav_appearance: 'Appearance', nav_open_badge: '{n} open days',
+        add_entry: 'Add entry', more_menu: 'More actions', prev_month: 'Previous month', next_month: 'Next month',
+        export_desc: 'The month shown as a table (CSV) or as a PDF report.',
+        backup_desc: 'Saves all data to a JSON file on this computer or restores it from there.',
+        pill_ok: 'Green · on track', pill_warn: 'Yellow · tight', pill_err: 'Red · over the limit',
+        pill_neg_warn: 'Yellow · far below zero', pill_neg_err: 'Red · far below zero', pill_quota_err: 'Red · over limit',
+        db_statement_line: 'Statement {date}: {balance}', db_since_line: 'since then {delta}', db_limit_line: 'Limit at month end {limit} h',
+        db_trend_label: 'Flextime trend up to today', db_trend_today: 'today', db_no_flex: 'No flextime balance yet – import a time statement.',
+        db_quota: 'Remote quota', db_of: 'of {q} %', db_room: 'Room left', db_over: 'Over limit',
+        db_quota_text: '{pct} % of at most {q} % (remote {remote} of {max})',
+        db_hours: 'Hours {month}', db_until_today: '/ {h} h to date', db_of_month: '/ {h} h target', db_week: 'Wk',
+        db_bars_label: 'Hours per calendar week', db_bar_text: 'Wk {week}: remote {remote} h, office {office} h',
+        legend_office: 'Office', db_calendar: 'Calendar {month}',
+        cal_remote: 'Remote', cal_office: 'Office', cal_mixed: 'Mixed', cal_red: 'incomplete', cal_yellow: 'check',
+        cal_free: 'off/holiday', cal_flex_day: 'Flextime day', cal_leave: 'Leave', cal_none: 'no entry', cal_future: 'open', cal_today: 'today',
+        db_open_title: 'Open items in the statement', db_open_days: '{n} days', db_open_one_day: '1 day',
+        db_open_none: 'No open items: every day of the statement is complete or checked.',
+        db_open_hint: 'Note: while days are open, the flextime balance may differ from the statement.',
+        db_open_more: 'and {n} more – all under "Open items"', db_edit: 'Edit', db_edit_aria: 'Edit: {day}',
+        level_red: 'red', level_yellow: 'yellow', open_checked: 'Already checked ({n})',
+        db_recent: 'Recent entries', db_show_all: 'Show all', col_place: 'Place', col_time: 'Time / note', col_actual: 'Actual',
+        col_balance: 'Balance',
+        about_btn: 'About', about_title: 'About the app', about_version: 'Version', about_author: 'Author',
+        about_project: 'Project', about_license: 'License', about_privacy: 'Privacy policy', about_contact: 'Contact',
+        about_qr: 'QR code: project on GitHub',
         issue_not_pdf: 'Not a PDF file',
         issue_file_too_large: 'File too large (max. 10 MB)',
         issue_parse_failed: 'Statement could not be read: {detail}',
@@ -395,6 +464,7 @@ function updateUILanguage(){
     document.querySelectorAll('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))));
     document.querySelectorAll('[data-i18n-title]').forEach(el => el.setAttribute('title', t(el.getAttribute('data-i18n-title'))));
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder'))));
+    document.querySelectorAll('[data-i18n-alt]').forEach(el => el.setAttribute('alt', t(el.getAttribute('data-i18n-alt'))));
     const btn = document.getElementById('lang-toggle');
     if (btn) btn.textContent = currentLang()==='de' ? '🇬🇧' : '🇩🇪';
     if (!editingEntryId) { const sb = document.getElementById('submit-btn'); if (sb) sb.textContent = t('log_worktime'); }
@@ -546,16 +616,20 @@ function handleBackupClick(link){
     showMessage(t('backup_running'), 'info');
     link.setAttribute('aria-busy', 'true');
     setTimeout(() => link.removeAttribute('aria-busy'), 1500);
-    const menu = document.getElementById('export-menu');
-    if (menu) menu.open = false;
 }
+// The "⋮" menu (and any other <details class="menu">): closes on a click outside, on Escape and after a choice.
 document.addEventListener('click', ev => {
-    const menu = document.getElementById('export-menu');
-    if (menu && menu.open && !menu.contains(ev.target)) menu.open = false;
+    document.querySelectorAll('details.menu[open]').forEach(menu => {
+        if (!menu.contains(ev.target) || (ev.target.closest('.menu-panel') && ev.target.closest('button, a'))) menu.open = false;
+    });
+    const side = document.getElementById('sidebar');
+    if (side && side.classList.contains('open') && !side.contains(ev.target)) toggleNav(false);
 });
 document.addEventListener('keydown', ev => {
-    const menu = document.getElementById('export-menu');
-    if (ev.key === 'Escape' && menu && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+    if (ev.key !== 'Escape') return;
+    document.querySelectorAll('details.menu[open]').forEach(menu => { menu.open = false; menu.querySelector('summary').focus(); });
+    const side = document.getElementById('sidebar');
+    if (side && side.classList.contains('open')) { toggleNav(false); document.getElementById('nav-toggle').focus(); }
 });
 
 async function handlePdfUpload() {
@@ -570,8 +644,10 @@ async function handlePdfUpload() {
     // "Importieren" would load the old statement again instead of the new one.
     extractedPdfSessions = [];
     extractedFlexBalance = null;
+    extractedStatementCheck = null;
     document.getElementById('pdf-import-btn').style.display = 'none';
     document.getElementById('pdf-analysis-result').style.display = 'none';
+    document.getElementById('pdf-checks').innerHTML = '';
 
     const formData = new FormData();
     formData.append('file', fileInput.files[0]);
@@ -585,7 +661,12 @@ async function handlePdfUpload() {
         if (result.success) {
             extractedPdfSessions = result.sessions;
             extractedFlexBalance = result.flex_balance || null;
+            const st = result.structure || {};
+            extractedStatementCheck = (result.day_info || result.messages) ? {
+                day_info: result.day_info || [], messages: result.messages || [],
+                year: st.year, month: st.month, key_date: result.key_date || null} : null;
             displayPdfSessions(result.sessions);
+            document.getElementById('pdf-checks').innerHTML = checkListHtml(result.checks || []);
             document.getElementById('pdf-import-btn').style.display = 'block';
             showMessage(result.message, 'success');
         } else {
@@ -615,7 +696,7 @@ function displayPdfSessions(sessions) {
 }
 
 async function handlePdfImport() {
-    if (!extractedPdfSessions.length) {
+    if (!extractedPdfSessions.length && !extractedStatementCheck) {
         showMessage(t('err_no_sessions'), 'error');
         return;
     }
@@ -625,7 +706,8 @@ async function handlePdfImport() {
         const res = await fetch('/api/pdf/import', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({sessions: extractedPdfSessions, flex_balance: extractedFlexBalance})
+            body: JSON.stringify(Object.assign({sessions: extractedPdfSessions, flex_balance: extractedFlexBalance},
+                                               extractedStatementCheck || {}))
         });
         const result = await res.json();
 
@@ -650,6 +732,77 @@ function closePdfModal() {
     document.getElementById('pdf-import-btn').style.display = 'none';
     extractedPdfSessions = [];
     extractedFlexBalance = null;
+    extractedStatementCheck = null;
+    document.getElementById('pdf-checks').innerHTML = '';
+}
+
+// ---- Statement check (services/statement_check.py) ---------------------------------------------
+function findingText(f){ return (currentLang() === 'en' ? f.text_en : f.text_de) || f.code; }
+function findingIcon(f){ return f.acknowledged ? '✓' : (f.level === 'red' ? '⛔' : '⚠'); }
+
+function statementChecks(){
+    const c = trackerState && trackerState.statement_checks;
+    return c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+}
+
+// The findings of one month, each with `acknowledged`.
+function monthFindings(year, month){
+    const m = statementChecks()[`${year}-${String(month).padStart(2, '0')}`];
+    if (!m || !Array.isArray(m.findings)) return [];
+    const acked = new Set(m.acknowledged || []);
+    return m.findings.map(f => Object.assign({}, f, {acknowledged: acked.has(f.date + '|' + f.code)}));
+}
+
+// Dates with a red finding that was not marked as checked (all months).
+function openRedDays(){
+    const days = new Set();
+    Object.values(statementChecks()).forEach(m => {
+        const acked = new Set((m && m.acknowledged) || []);
+        ((m && m.findings) || []).forEach(f => { if (f.level === 'red' && !acked.has(f.date + '|' + f.code)) days.add(f.date); });
+    });
+    return [...days].sort();
+}
+
+// The list in the import dialogs: "3 Tage unvollständig" with date and reason.
+function checkListHtml(findings){
+    if (!findings || !findings.length) return '';
+    const redDays = new Set(findings.filter(f => f.level === 'red').map(f => f.date));
+    const head = redDays.size ? tp('chk_incomplete_days', {n: redDays.size}) : tp('chk_hints', {n: findings.length});
+    const items = findings.map(f => `<li class="chk-reason" data-level="${escapeHtml(f.level)}" data-check="${escapeHtml(f.code)}" data-check-date="${escapeHtml(f.date)}">
+            <span aria-hidden="true">${findingIcon(f)}</span> <strong>${escapeHtml(dateLabel(f.date))}</strong>: ${escapeHtml(findingText(f))}</li>`).join('');
+    return `<div class="chk-box${redDays.size ? '' : ' chk-box-yellow'} mt-2" data-checks role="status">
+        <p class="font-bold" data-checks-head>${escapeHtml(head)}</p>
+        <ul class="text-sm mt-1">${items}</ul>
+        <p class="text-xs muted mt-1">${escapeHtml(t('chk_only_warning'))}</p></div>`;
+}
+
+// Level of a flagged day for its border: red/yellow while open, grey when everything was checked.
+function dayCheckLevel(findings){
+    const open = findings.filter(f => !f.acknowledged);
+    if (open.some(f => f.level === 'red')) return 'red';
+    return open.length ? 'yellow' : 'acked';
+}
+
+function dayCheckHtml(findings){
+    return `<ul class="mt-1" data-day-checks>${findings.map(f => `
+        <li class="chk-reason${f.acknowledged ? ' chk-done' : ''}" data-check="${escapeHtml(f.code)}" data-acknowledged="${f.acknowledged}">
+            <span aria-hidden="true">${findingIcon(f)}</span>
+            <span class="chk-text text-sm">${escapeHtml(findingText(f))}${f.acknowledged ? ' (' + escapeHtml(t('chk_acked')) + ')' : ''}</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="handleCheckAck('${escapeHtml(f.date)}', '${escapeHtml(f.code)}', ${!f.acknowledged})"
+                aria-label="${escapeHtml((f.acknowledged ? t('chk_unack') : t('chk_ack_aria')) + ': ' + dateLabel(f.date) + ' ' + findingText(f))}">${escapeHtml(t(f.acknowledged ? 'chk_unack' : 'chk_ack'))}</button>
+        </li>`).join('')}</ul>`;
+}
+
+async function handleCheckAck(date, code, acknowledged){
+    try {
+        const res = await fetch(acknowledged ? '/api/statement_check/ack' : '/api/statement_check/unack', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({date, code})});
+        const result = await res.json();
+        if (result.success) { trackerState = result.state; updateUI(); }
+        else showMessage(t('chk_err') + result.message, 'error');
+    } catch (e) {
+        showMessage(t('chk_err') + e, 'error');
+    }
 }
 
 // ---- Import of several time statements at once -------------------------------------------------
@@ -686,6 +839,7 @@ function batchCard(r, i){
             <p class="text-xs muted">${escapeHtml(r.filename)}${r.target ? ' · ' + escapeHtml(t('batch_target_' + r.target)) : ''}</p>
             ${summary ? `<p class="text-sm">${escapeHtml(summary)}</p>` : ''}
             ${issues ? `<ul class="text-sm mt-2">${issues}</ul>` : ''}
+            ${checkListHtml(r.checks || [])}
             ${quote}
             <label class="text-sm font-semibold mt-2 block">
                 <input type="checkbox" id="batch-sel-${i}" ${r.status === 'ok' ? 'checked' : ''} ${selectable ? '' : 'disabled'} onchange="updateBatchImportButton()">
@@ -773,7 +927,8 @@ async function handleBatchImport(){
     const months = selectedBatchIndexes().map(i => {
         const r = batchReports[i];
         const month = {year: r.year, month: r.month, filename: r.filename, sessions: r.sessions,
-                       flex_balance: r.flex_balance, confirmed: true};
+                       flex_balance: r.flex_balance, confirmed: true,
+                       day_info: r.day_info || [], messages: r.messages || [], key_date: r.key_date || null};
         const quote = document.getElementById('batch-quote-' + i);
         if (quote && quote.value !== '') month.quote = Number(quote.value);
         return month;
@@ -863,8 +1018,8 @@ async function handleProtokoll() {
         if (result.success) {
             trackerState = result.state;
             updateUI();
-            if (isEditing) cancelEdit();
-            else { try { localStorage.setItem(LOCATION_KEY, location); } catch (e) { /* storage blocked */ } }
+            if (!isEditing) { try { localStorage.setItem(LOCATION_KEY, location); } catch (e) { /* storage blocked */ } }
+            closeEntryDialog();
             showMessage(result.message + flexSavedNote(flexBefore, flexAfter), 'success');
         } else {
             showMessage(result.message, 'error');
@@ -912,8 +1067,8 @@ function setEditMode(rec){
     updateFlexPreview();
 
     document.getElementById('submit-btn').textContent = t('update_entry');
-    document.getElementById('cancel-edit-btn').classList.remove('hidden');
     document.getElementById('edit-mode-hint').classList.remove('hidden');
+    openDialog('entry-modal');
 }
 
 function locationBadge(rec) {
@@ -926,10 +1081,26 @@ function locationBadge(rec) {
 function cancelEdit(){
     editingEntryId = null;
     document.getElementById('submit-btn').textContent = t('log_worktime');
-    document.getElementById('cancel-edit-btn').classList.add('hidden');
     document.getElementById('edit-mode-hint').classList.add('hidden');
     restoreLastLocation();
     updateFlexPreview();
+}
+
+// The entry form lives in a dialog: "Eintrag hinzufügen" opens it empty (optionally for a given day), "Ändern" filled.
+function openEntryDialog(datum){
+    if (editingEntryId) cancelEdit();
+    const date = document.getElementById('input-date');
+    date.value = datum || date.value || localToday();
+    updateFlexPreview();
+    openDialog('entry-modal');
+}
+function closeEntryDialog(){
+    const d = document.getElementById('entry-modal');
+    if (d && d.open) d.close();
+    else onEntryDialogClose();
+}
+function onEntryDialogClose(){
+    if (editingEntryId) cancelEdit();
 }
 
 function findRecordById(id){
@@ -945,7 +1116,6 @@ function handleEdit(id){
     const rec = findRecordById(id);
     if (!rec){ showMessage(t('err_not_found'), 'error'); return; }
     setEditMode(rec);
-    showMessage(t('editing'), 'info');
 }
 
 async function handleQuoteUpdate() {
@@ -1199,11 +1369,13 @@ function renderFlexMonitor() {
     const box = document.getElementById('flex-monitor');
     if (!box) return;
     const m = flexMonitor();
-    if (!m) { box.innerHTML = `<p class="text-sm muted" data-fmon-empty>${escapeHtml(t('fmon_none'))}</p>`; return; }
+    const redDays = openRedDays();
+    const incomplete = redDays.length ? `<p class="p-2 rounded-xl mb-3 text-sm rating-exceeded font-bold" role="alert" data-fmon="statement-incomplete">⚠ ${escapeHtml(tp(redDays.length === 1 ? 'fmon_statement_incomplete_one' : 'fmon_statement_incomplete', {n: redDays.length}))}</p>` : '';
+    if (!m) { box.innerHTML = incomplete + `<p class="text-sm muted" data-fmon-empty>${escapeHtml(t('fmon_none'))}</p>`; return; }
     const lim = m.limit;
     const notify = m.notify || {};
     const plan = m.plan || {};
-    const parts = [];
+    const parts = [incomplete];
 
     const breakdown = [`${escapeHtml(tp('fmon_statement', {date: shortDate(m.statement.key_date)}))}: ${signedHours(m.statement.total)}`];
     if (m.carried_until) breakdown.push(`${escapeHtml(tp('fmon_carried', {date: shortDate(m.carried_until)}))}: ${signedHours(m.carried)}`);
@@ -1486,18 +1658,41 @@ function updateUI() {
         return d.getFullYear() === viewYear && (d.getMonth() + 1) === viewMonthNum;
     });
 
-    if (records.length === 0) {
+    // statement check: flagged days of this month, also days without any entry (placeholder row)
+    const findingsByDay = {};
+    monthFindings(viewYear, viewMonthNum).forEach(f => { (findingsByDay[f.date] = findingsByDay[f.date] || []).push(f); });
+    const recordDays = new Set(records.map(r => r.datum));
+    const placeholders = Object.keys(findingsByDay).filter(d => !recordDays.has(d)).map(d => ({datum: d, placeholder: true}));
+
+    if (records.length === 0 && placeholders.length === 0) {
         recordList.innerHTML = '<li class="p-4 text-center"><p class="font-semibold">' + escapeHtml(t('no_entries')) + '</p><p class="text-sm muted mt-1">' + escapeHtml(t('empty_entries_hint')) + '</p></li>';
     } else {
-        records.sort((a, b) => {
+        const items = records.concat(placeholders);
+        items.sort((a, b) => {
             const d = b.datum.localeCompare(a.datum);
             if (d !== 0) return d;
             return (a.startTime||'').localeCompare(b.startTime||'');
         });
-        recordList.innerHTML = records.map(r => {
+        const shownChecks = new Set();     // the reasons appear once per day, under its first entry
+        recordList.innerHTML = items.map(r => {
+            const dayFindings = findingsByDay[r.datum];
+            const firstOfDay = dayFindings && !shownChecks.has(r.datum);
+            if (firstOfDay) shownChecks.add(r.datum);
+            const level = dayFindings ? dayCheckLevel(dayFindings) : null;
+            const liClass = level ? ' chk-day ' + {red: 'chk-red', yellow: 'chk-yellow', acked: 'chk-acked'}[level] : '';
+            const liData = level ? ` data-check-day="${escapeHtml(r.datum)}" data-check-level="${level}"` : '';
+            const checks = firstOfDay ? dayCheckHtml(dayFindings) : '';
+            if (r.placeholder) {
+                return `
+            <li class="p-3${liClass}"${liData} data-check-placeholder="${escapeHtml(r.datum)}">
+                <p class="font-bold">${escapeHtml(dateLabel(r.datum))}</p>
+                <p class="text-sm muted">${escapeHtml(t('chk_no_entry'))}</p>
+                ${checks}
+            </li>`;
+            }
             const rid = escapeHtml(r.id || (r.datum + '|' + (r.startTime||'') + '|' + (r.endTime||'')));
             return `
-            <li class="p-3">
+            <li class="p-3${liClass}"${liData}>
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div class="min-w-0">
                         <p class="font-bold">${escapeHtml(dateLabel(r.datum))}</p>
@@ -1509,6 +1704,7 @@ function updateUI() {
                         </p>
                         <p class="mt-1 flex flex-wrap gap-2">${locationBadge(r)}${r.source === 'pdf_import' ? `<span class="badge badge-info">📄 ${t('pdf_import_badge')}${r.edited ? ' · ' + t('edited_badge') : ''}</span>` : ''}</p>
                         ${pauseWarningText(r) && r.source !== 'pdf_import' ? `<p class="text-xs warn-text mt-1">⚠ ${escapeHtml(pauseWarningText(r))}</p>` : ''}
+                        ${checks}
                     </div>
                     <div class="flex items-center gap-3">
                         <button type="button" onclick="handleEdit('${rid}')" class="btn btn-warning btn-sm">${t('edit')}</button>
@@ -1564,6 +1760,9 @@ function updateUI() {
     }
 
     drawRemoteChart();
+    renderDashboard();
+    renderOpenItems();
+    if (currentView === 'flex') handleFlexChart();
 }
 
 const MONTH_NUMBERS = {Januar:1, Februar:2, 'März':3, April:4, Mai:5, Juni:6, Juli:7, August:8, September:9, Oktober:10, November:11, Dezember:12};
@@ -1813,7 +2012,12 @@ function renderFlexChart(flex) {
         </div>`;
 }
 
+// The view "Gleitzeit-Verlauf": chart, recommendations and month analysis (formerly a dialog), below the monitor.
 async function handleFlexChart() {
+    const body = document.getElementById('flex-chart-body');
+    if (!body) return;
+    const picked = document.getElementById('flex-month-select');
+    const keep = picked ? picked.value : null;                      // keep the chosen month on a refresh
     try {
         const res = await fetch('/api/report/final');
         const data = await res.json();
@@ -1824,21 +2028,18 @@ async function handleFlexChart() {
             <select id="flex-month-select" class="field mb-3" onchange="loadFlexMonth(this.value)">${months.slice().reverse().map(e =>
                 `<option value="${e.jahr}-${e.monat}">${escapeHtml(monthLabel(e.monat_name))} ${e.jahr}</option>`).join('')}</select>
             <div id="flex-month-body"></div>` : '';
-        document.getElementById('flex-chart-body').innerHTML = `
+        body.innerHTML = `
             ${renderFlexChart(flex)}
             <h3 class="font-extrabold mt-6 mb-2">${t('flex_advice_title')}</h3>
             ${renderFlexAdvice(flex)}
             <h3 class="font-extrabold mt-6 mb-1">${t('flex_month_title')}</h3>
             ${picker}`;
-        openDialog('flex-chart-modal');
-        if (months.length) loadFlexMonth(document.getElementById('flex-month-select').value);
+        const select = document.getElementById('flex-month-select');
+        if (select && keep && [...select.options].some(o => o.value === keep)) select.value = keep;
+        if (months.length) loadFlexMonth(select.value);
     } catch (e) {
         showMessage(t('err_flex') + e, 'error');
     }
-}
-
-function closeFlexChart() {
-    { const dlg = document.getElementById('flex-chart-modal'); if (dlg.open) dlg.close(); }
 }
 
 async function handleFinalReport() {
@@ -1924,6 +2125,383 @@ async function handleRestoreFile(input) {
     }
 }
 
+// ── 1.3.0 layout "Dashboard": views in the sidebar, overview cards with inline SVG charts, open items ──────
+// The numbers come from the server (state.dashboard, services/dashboard.py); here they are only drawn.
+const VIEWS = {overview: 'nav_overview', entries: 'nav_entries', flex: 'flex_title', reports: 'nav_reports', open: 'nav_open', settings: 'settings'};
+let currentView = 'overview';
+
+function showView(name, opts = {}) {
+    if (!VIEWS[name]) name = 'overview';
+    currentView = name;
+    document.querySelectorAll('section[data-view]').forEach(sec => sec.classList.toggle('hidden', sec.dataset.view !== name));
+    document.querySelectorAll('[data-nav]').forEach(btn => {
+        if (btn.dataset.nav === name) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+    });
+    const title = document.getElementById('view-title');
+    if (title) { title.setAttribute('data-i18n', VIEWS[name]); title.textContent = t(VIEWS[name]); }
+    try { if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name); } catch (e) { /* file:// or sandbox */ }
+    toggleNav(false);
+    if (name === 'flex') handleFlexChart();
+    if (opts.focus !== false) {
+        window.scrollTo(0, 0);
+        const main = document.getElementById('main');
+        if (main) main.focus({preventScroll: true});
+    }
+}
+
+function viewFromHash() {
+    const name = (location.hash || '').replace('#', '');
+    return VIEWS[name] ? name : 'overview';
+}
+window.addEventListener('hashchange', () => { if (viewFromHash() !== currentView) showView(viewFromHash()); });
+
+// Below 900 px the sidebar is a top bar; the menu button opens the navigation.
+function toggleNav(open) {
+    const side = document.getElementById('sidebar'), btn = document.getElementById('nav-toggle');
+    if (!side || !btn) return;
+    const next = typeof open === 'boolean' ? open : !side.classList.contains('open');
+    side.classList.toggle('open', next);
+    btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+}
+
+// "‹" / "›" next to the month: one month back or forward.
+async function handleMonthStep(delta) {
+    if (!trackerState) return;
+    const names = Object.keys(MONTH_NUMBERS);
+    let index = (MONTH_NUMBERS[trackerState.view_month] || 1) - 1 + delta, year = Number(trackerState.view_year);
+    if (index < 0) { index = 11; year -= 1; }
+    if (index > 11) { index = 0; year += 1; }
+    const monthSel = document.getElementById('view-month-select'), yearSel = document.getElementById('view-year-select');
+    if (![...yearSel.options].some(o => o.value === String(year))) yearSel.add(new Option(String(year), String(year)));
+    monthSel.value = names[index];
+    yearSel.value = String(year);
+    await handleViewMonthChange();
+}
+
+function dashboardData() {
+    const d = trackerState && trackerState.dashboard;
+    return d && typeof d === 'object' && Array.isArray(d.calendar) ? d : null;
+}
+
+// "41,5" / "12,25": at most two decimals, at least one (big numbers of the cards).
+function nfShort(v) {
+    const text = nf(v, 2).replace(/0$/, '');
+    return /[.,]$/.test(text) ? text + '0' : text;
+}
+function hoursText(v) { return `${nf(v, 2)} h`; }
+function signedShort(v) {
+    const n = Number(v);
+    return (n > 0.004 ? '+' : n < -0.004 ? '−' : '±') + nfShort(Math.abs(n));
+}
+function monthYearLabel(year, month) {
+    return `${monthLabel(MONTH_NAMES_DE[month - 1])} ${year}`;
+}
+function isoDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+// "Dienstag, 19.11." / "Tuesday, 19/11"
+function dayTitle(iso) {
+    const d = isoDate(iso);
+    if (!d) return iso || '';
+    return `${new Intl.DateTimeFormat(locale(), {weekday: 'long'}).format(d)}, ${shortDate(iso)}`;
+}
+// "Mo, 25.11." / "Mon, 25/11"
+function dayShort(iso) {
+    const d = isoDate(iso);
+    if (!d) return iso || '';
+    return `${new Intl.DateTimeFormat(locale(), {weekday: 'short'}).format(d).replace('.', '')}, ${shortDate(iso)}`;
+}
+
+const FLEX_PILLS = {ok: ['pill-ok', 'pill_ok'], yellow_pos: ['pill-warn', 'pill_warn'], red_pos: ['pill-err', 'pill_err'],
+                    yellow_neg: ['pill-warn', 'pill_neg_warn'], red_neg: ['pill-err', 'pill_neg_err']};
+const QUOTA_PILLS = {ok: ['pill-ok', 'pill_ok'], warn: ['pill-warn', 'pill_warn'], err: ['pill-err', 'pill_quota_err']};
+
+function setPill(id, pair) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = 'pill ' + (pair ? pair[0] : '') + (pair ? '' : ' hidden');
+    el.textContent = pair ? t(pair[1]) : '';
+}
+
+// Sparkline of the flextime balance: x = date, y = hours; inline SVG in the theme colours.
+function sparklineSvg(points, limit) {
+    const pts = (points || []).filter(p => isoDate(p.date) && typeof p.value === 'number');
+    if (pts.length < 2) return '';
+    const W = 320, H = 96, pad = 6;
+    const t0 = isoDate(pts[0].date).getTime(), span = Math.max(1, isoDate(pts[pts.length - 1].date).getTime() - t0);
+    const values = pts.map(p => p.value);
+    let lo = Math.min(...values) - 1, hi = Math.max(...values) + 1;
+    const showLimit = typeof limit === 'number' && hi >= limit - 8;
+    if (showLimit) hi = Math.max(hi, limit + 1);
+    const x = p => pad + (isoDate(p.date).getTime() - t0) / span * (W - 2 * pad);
+    const y = v => pad + (hi - v) * (H - 2 * pad) / ((hi - lo) || 1);
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+    const last = pts[pts.length - 1];
+    const area = `${line} L${x(last).toFixed(1)},${H} L${x(pts[0]).toFixed(1)},${H} Z`;
+    const label = `${t('db_trend_label')}: ${shortDate(pts[0].date)} ${signedHours(pts[0].value)} … ${shortDate(last.date)} ${signedHours(last.value)}`;
+    const limitLine = showLimit ? `<line data-spark-limit x1="${pad}" x2="${W - pad}" y1="${y(limit).toFixed(1)}" y2="${y(limit).toFixed(1)}" style="stroke:var(--error)" stroke-width="1.5" stroke-dasharray="5 4"/>` : '';
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}" data-sparkline preserveAspectRatio="none" style="height:${H}px">
+            <title>${escapeHtml(label)}</title>${limitLine}
+            <path d="${area}" style="fill:var(--primary)" fill-opacity="0.10"/>
+            <path d="${line}" fill="none" style="stroke:var(--primary)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+            <circle cx="${x(last).toFixed(1)}" cy="${y(last.value).toFixed(1)}" r="4" style="fill:var(--primary)"/></svg>
+        <div class="axis" aria-hidden="true"><span>${escapeHtml(shortDate(pts[0].date))}</span><span>${escapeHtml(t('db_trend_today'))} ${escapeHtml(shortDate(last.date))}</span></div>`;
+}
+
+// Ring of the remote quota: full circle = 100 % of the target hours, marker at the user's own quota.
+function ringSvg(pct, quota, status) {
+    const size = 128, width = 12, r = (size - width) / 2, c = 2 * Math.PI * r, mid = size / 2;
+    const frac = Math.max(0, Math.min(pct, 100)) / 100;
+    const color = {ok: '--success', warn: '--warning', err: '--error'}[status] || '--primary';
+    const ang = 2 * Math.PI * Math.max(0, Math.min(quota, 100)) / 100 - Math.PI / 2;
+    const at = rad => [(mid + rad * Math.cos(ang)).toFixed(1), (mid + rad * Math.sin(ang)).toFixed(1)];
+    const [ix, iy] = at(r - width / 2 - 4), [ox, oy] = at(r + width / 2 + 2);
+    return `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true" data-ring>
+        <circle cx="${mid}" cy="${mid}" r="${r}" fill="none" style="stroke:var(--card)" stroke-width="${width}"/>
+        <circle data-ring-value cx="${mid}" cy="${mid}" r="${r}" fill="none" style="stroke:var(${color})" stroke-width="${width}" stroke-linecap="${frac > 0 ? 'round' : 'butt'}"
+            stroke-dasharray="${(c * frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${mid} ${mid})"/>
+        <line data-ring-marker x1="${ix}" y1="${iy}" x2="${ox}" y2="${oy}" style="stroke:var(--text)" stroke-width="3" stroke-linecap="round"/></svg>`;
+}
+
+// Remote and office hours per calendar week, stacked bars.
+function weekBarsSvg(weeks) {
+    if (!weeks || !weeks.length) return '';
+    const W = 260, H = 96, top = 4, base = 76, n = weeks.length, slot = W / n, bw = Math.min(46, slot * 0.72);
+    const max = Math.max(40, ...weeks.map(w => w.total || 0));
+    const h = v => (base - top) * v / max;
+    const label = `${t('db_bars_label')}: ` + weeks.map(w => tp('db_bar_text', {week: w.week, remote: nf(w.remote, 2), office: nf(w.office, 2)})).join('; ');
+    const bars = weeks.map((w, i) => {
+        const x = (slot * i + (slot - bw) / 2).toFixed(1), hr = h(w.remote), ho = h(w.office);
+        return `<rect data-bar-remote x="${x}" y="${(base - hr).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, hr).toFixed(1)}" rx="2" style="fill:var(--remote)"/>
+            <rect data-bar-office x="${x}" y="${(base - hr - ho).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, ho).toFixed(1)}" rx="2" style="fill:var(--office)"/>
+            <text x="${(slot * i + slot / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="11" style="fill:var(--faint)">${i ? '' : escapeHtml(t('db_week')) + ' '}${w.week}</text>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}" data-week-bars>
+            <title>${escapeHtml(label)}</title>
+            <line x1="0" x2="${W}" y1="${base + 0.5}" y2="${base + 0.5}" style="stroke:var(--line)"/>${bars}</svg>
+        <ul class="legend"><li><span class="swatch swatch-sq" style="background:var(--remote)"></span>${escapeHtml(t('remote_word'))}</li><li><span class="swatch swatch-sq" style="background:var(--office)"></span>${escapeHtml(t('legend_office'))}</li></ul>`;
+}
+
+const CAL_LEGEND = ['remote', 'office', 'mixed', 'red', 'yellow', 'flex_day', 'leave', 'free', 'none', 'future'];
+const CAL_DOT = {remote: 'd-remote', office: 'd-office', mixed: 'd-mixed', red: 'd-red', yellow: 'd-yellow', flex_day: 'd-flex_day',
+                 leave: 'd-leave', free: 'd-free', none: 'd-none', future: 'd-future'};
+
+// What the dot of a day shows: an open finding wins, a weekend without entry has none.
+function calendarDot(day) {
+    if (day.level) return day.level;
+    if (day.kind === 'free' && day.weekday >= 5) return null;
+    return day.kind;
+}
+
+function calendarHtml(days) {
+    if (!days || !days.length) return '';
+    // 1 January 2024 was a Monday: the header Mo..So in the language of the page
+    const heads = [...Array(7)].map((_, i) => new Intl.DateTimeFormat(locale(), {weekday: 'short'})
+        .format(new Date(2024, 0, 1 + i)).replace('.', '').slice(0, 2));
+    const used = new Set();
+    const cells = [];
+    for (let i = 0; i < days[0].weekday; i++) cells.push('<td></td>');
+    days.forEach(d => {
+        const dot = calendarDot(d);
+        if (dot) used.add(dot);
+        const cls = ['cal-day', d.weekday >= 5 ? 'we' : '', d.level ? (d.level === 'red' ? 'lvl-red' : 'lvl-yellow') : '', d.today ? 'is-today' : '']
+            .filter(Boolean).join(' ');
+        const words = [dot ? t('cal_' + dot) : '', d.today ? t('cal_today') : ''].filter(Boolean).join(', ');
+        cells.push(`<td><div class="${cls}" data-cal-day="${escapeHtml(d.date)}" data-kind="${escapeHtml(d.kind)}"${d.level ? ` data-level="${escapeHtml(d.level)}"` : ''}>
+            <span aria-hidden="true">${d.day}</span><span class="sr-only">${escapeHtml(dayShort(d.date))}${words ? ': ' + escapeHtml(words) : ''}</span>
+            ${dot ? `<span class="dot ${CAL_DOT[dot]}" aria-hidden="true"></span>` : ''}</div></td>`);
+    });
+    while (cells.length % 7) cells.push('<td></td>');
+    const rows = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(`<tr>${cells.slice(i, i + 7).join('')}</tr>`);
+    const legend = CAL_LEGEND.filter(k => used.has(k) || ['remote', 'office', 'red', 'yellow', 'free'].includes(k))
+        .map(k => `<li><span class="swatch ${CAL_DOT[k]}"></span>${escapeHtml(t('cal_' + k))}</li>`).join('');
+    return `<table class="cal" data-calendar><thead><tr>${heads.map((h, i) => `<th scope="col"${i >= 5 ? ' class="we"' : ''}>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.join('')}</tbody></table><ul class="legend" aria-hidden="true">${legend}</ul>`;
+}
+
+// ── statement check: open items (all months) ──
+function allFindings() {
+    const out = [];
+    Object.keys(statementChecks()).sort().forEach(key => {
+        const [year, month] = key.split('-').map(Number);
+        out.push(...monthFindings(year, month));
+    });
+    return out;
+}
+function openFindingDays() { return new Set(allFindings().filter(f => !f.acknowledged).map(f => f.date)).size; }
+
+const ICON_ALERT = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v6" style="stroke:var(--surface)" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.4" style="fill:var(--surface)"/></svg>';
+const ICON_WARN = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 20h20z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9.5v5" style="stroke:var(--surface)" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" style="fill:var(--surface)"/></svg>';
+const ICON_CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_PEN = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+const ICON_HOME = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const ICON_OFFICE = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5l8-2v18M13 9h6v12M3 21h18M8 8h2M8 12h2M8 16h2M16 13h1M16 17h1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// One open (or checked) finding with "Bearbeiten" and "Geprüft" / "Rückgängig".
+function openItemHtml(f) {
+    const level = f.acknowledged ? 'acked' : (f.level === 'red' ? 'red' : 'yellow');
+    const cls = {red: 'op op-red', yellow: 'op op-yellow', acked: 'op op-acked'}[level];
+    const icon = {red: 'op-icon op-icon-red', yellow: 'op-icon op-icon-yellow', acked: 'op-icon op-icon-acked'}[level];
+    const title = `${dayTitle(f.date)}${f.acknowledged ? '' : ' · ' + t(level === 'red' ? 'level_red' : 'level_yellow')}`;
+    const date = escapeHtml(f.date), code = escapeHtml(f.code);
+    return `<div class="${cls}" data-open-item="${date}|${code}" data-level="${escapeHtml(f.level)}">
+        <span class="${icon}">${f.acknowledged ? ICON_CHECK : (level === 'red' ? ICON_ALERT : ICON_WARN)}</span>
+        <div class="op-text"><b>${escapeHtml(title)}</b><span>${escapeHtml(findingText(f))}${f.acknowledged ? ' (' + escapeHtml(t('chk_acked')) + ')' : ''}</span></div>
+        <div class="op-actions">
+            <button type="button" class="btn btn-outline btn-sm" onclick="editDay('${date}')" aria-label="${escapeHtml(tp('db_edit_aria', {day: dayTitle(f.date)}))}">${ICON_PEN}${escapeHtml(t('db_edit'))}</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="handleCheckAck('${date}', '${code}', ${!f.acknowledged})"
+                aria-label="${escapeHtml((f.acknowledged ? t('chk_unack') : t('chk_ack_aria')) + ': ' + dayTitle(f.date) + ' ' + findingText(f))}">${f.acknowledged ? '' : ICON_CHECK}${escapeHtml(t(f.acknowledged ? 'chk_unack' : 'chk_ack'))}</button>
+        </div></div>`;
+}
+
+// "Bearbeiten" of a flagged day: the first entry of that day in the form, or a new entry for that day.
+function editDay(datum) {
+    const entries = ((trackerState && trackerState.daily_records) || {})[datum];
+    const list = (Array.isArray(entries) ? entries : (entries ? [entries] : [])).filter(e => e && e.id)
+        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+    if (list.length) handleEdit(list[0].id);
+    else openEntryDialog(datum);
+}
+
+function renderOpenItems() {
+    const findings = allFindings();
+    const open = findings.filter(f => !f.acknowledged), done = findings.filter(f => f.acknowledged);
+    const days = new Set(open.map(f => f.date)).size;
+    const badge = document.getElementById('nav-open-badge');
+    if (badge) {
+        badge.classList.toggle('hidden', !days);
+        badge.innerHTML = days ? `<span aria-hidden="true">${days}</span><span class="sr-only">${escapeHtml(tp('nav_open_badge', {n: days}))}</span>` : '';
+    }
+    const none = `<p class="text-sm muted" data-open-none>${escapeHtml(t('db_open_none'))}</p>`;
+    const hint = open.length ? `<p class="text-sm muted mt-3">${escapeHtml(t('db_open_hint'))}</p>` : '';
+    const count = document.getElementById('db-open-count');
+    if (count) count.textContent = days ? (days === 1 ? t('db_open_one_day') : tp('db_open_days', {n: days})) : '';
+    const card = document.getElementById('db-open-list');
+    if (card) {
+        const shown = open.slice(0, 3);
+        const more = open.length > shown.length
+            ? `<p class="mt-2"><button type="button" class="link-btn" onclick="showView('open')">${escapeHtml(tp('db_open_more', {n: open.length - shown.length}))}</button></p>` : '';
+        card.innerHTML = open.length ? shown.map(openItemHtml).join('') + more + hint : none;
+    }
+    const list = document.getElementById('open-list');
+    if (list) {
+        list.innerHTML = (open.length ? open.map(openItemHtml).join('') + hint : none)
+            + (done.length ? `<details class="mt-4" data-open-checked><summary class="text-sm font-semibold" style="cursor:pointer;padding:.75rem 0">${escapeHtml(tp('open_checked', {n: done.length}))}</summary>${done.map(openItemHtml).join('')}</details>` : '');
+    }
+}
+
+function locationTag(rec) {
+    const loc = entryLocation(rec);
+    if (loc === 'remote') return `<span class="tag tag-remote">${ICON_HOME}${escapeHtml(t('remote_word'))}</span>`;
+    if (loc === 'office') return `<span class="tag tag-office">${ICON_OFFICE}${escapeHtml(t('badge_office'))}</span>`;
+    return `<span class="tag tag-mixed">${ICON_HOME}${ICON_OFFICE}${escapeHtml(t('badge_mixed'))}</span>`;
+}
+
+// "Letzte Einträge": the newest entries of the month shown (day balance = net of the day - its target hours).
+function recentEntriesHtml(records, calendarDays) {
+    if (!records.length) return `<p class="text-sm muted">${escapeHtml(t('no_entries'))}</p>`;
+    const target = {};
+    (calendarDays || []).forEach(d => { target[d.date] = d.target; });
+    const dayNet = {};
+    records.forEach(r => { dayNet[r.datum] = (dayNet[r.datum] || 0) + (Number(r.totalStundenHeute) || 0); });
+    const findingsByDay = {};
+    allFindings().filter(f => !f.acknowledged).forEach(f => { (findingsByDay[f.date] = findingsByDay[f.date] || []).push(f); });
+    const rows = records.slice().sort((a, b) => b.datum.localeCompare(a.datum) || (a.startTime || '').localeCompare(b.startTime || '')).slice(0, 5);
+    const seen = new Set();
+    const body = rows.map(r => {
+        const first = !seen.has(r.datum);
+        seen.add(r.datum);
+        const f = (findingsByDay[r.datum] || [])[0];
+        const note = f ? `<br><span class="fl ${f.level === 'red' ? 'fl-red' : 'fl-yellow'}">${f.level === 'red' ? '⛔' : '⚠'} ${escapeHtml(findingText(f))}</span>` : '';
+        const balance = first && r.datum in target ? signedDelta(dayNet[r.datum] - target[r.datum]).replace('h', ' h') : '';
+        return `<tr data-recent="${escapeHtml(r.datum)}">
+            <td style="white-space:nowrap"><strong>${escapeHtml(dayShort(r.datum))}</strong></td>
+            <td>${locationTag(r)}</td>
+            <td class="col-opt">${escapeHtml(r.startTime || '')}–${escapeHtml(r.endTime || '')}${note}</td>
+            <td class="num"><strong>${hoursText(r.totalStundenHeute)}</strong></td>
+            <td class="num col-opt">${hoursText(r.remoteStundenHeute)}</td>
+            <td class="num">${balance}</td></tr>`;
+    }).join('');
+    return `<table class="tbl" data-recent-table><thead><tr><th scope="col">${escapeHtml(t('date'))}</th><th scope="col">${escapeHtml(t('col_place'))}</th>
+        <th scope="col" class="col-opt">${escapeHtml(t('col_time'))}</th><th scope="col" class="num">${escapeHtml(t('col_actual'))}</th>
+        <th scope="col" class="num col-opt">${escapeHtml(t('remote_word'))}</th><th scope="col" class="num">${escapeHtml(t('col_balance'))}</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function viewRecords() {
+    const dr = (trackerState && trackerState.daily_records) || {};
+    const viewMonthNum = MONATS_NUMMERN[trackerState.view_month] || 1;
+    const viewYear = Number(trackerState.view_year || trackerState.aktuelles_jahr);
+    const prefix = `${viewYear}-${String(viewMonthNum).padStart(2, '0')}-`;
+    const out = [];
+    Object.entries(dr).forEach(([day, v]) => {
+        if (!day.startsWith(prefix)) return;
+        (Array.isArray(v) ? v : [v]).forEach(r => { if (r && typeof r === 'object' && r.datum) out.push(r); });
+    });
+    return out;
+}
+
+function renderDashboard() {
+    const db = dashboardData();
+    if (!db || !document.getElementById('view-overview')) return;
+    const month = monthYearLabel(db.year, db.month);
+    const monthOnly = monthLabel(MONTH_NAMES_DE[db.month - 1]);
+
+    // Gleitzeit heute
+    const m = flexMonitor();
+    const value = document.getElementById('db-flex-value');
+    const sub = document.getElementById('db-flex-sub'), foot = document.getElementById('db-flex-foot');
+    if (m) {
+        value.innerHTML = `${escapeHtml(signedShort(m.current))}<small>h</small>`;
+        value.dataset.status = m.status || '';
+        setPill('db-flex-pill', FLEX_PILLS[m.status] || FLEX_PILLS.ok);
+        sub.textContent = tp('db_statement_line', {date: shortDate(m.statement.key_date), balance: signedHours(m.statement.total)});
+        const parts = [];
+        if ((m.changes || []).some(c => c.kind === 'after')) parts.push(tp('db_since_line', {delta: signedDelta(m.since_statement)}));
+        parts.push(tp('db_limit_line', {limit: m.limit}));
+        if (m.over_by > 0) parts.push(tp('fmon_over_now', {over: nf(m.over_by, 2)}));
+        const red = openRedDays().length;
+        foot.innerHTML = escapeHtml(parts.join(' · ')) + (red ? `<br><span class="fl fl-red">⚠ ${escapeHtml(tp(red === 1 ? 'fmon_statement_incomplete_one' : 'fmon_statement_incomplete', {n: red}))}</span>` : '');
+    } else {
+        value.textContent = '–';
+        setPill('db-flex-pill', null);
+        sub.textContent = t('db_no_flex');
+        foot.textContent = '';
+    }
+    document.getElementById('db-sparkline').innerHTML = sparklineSvg(db.flex_trend, m ? m.limit : null);
+
+    // Remote-Quote
+    const q = db.quota || {};
+    const ring = document.getElementById('db-ring');
+    const pct = Number(q.used_pct) || 0;
+    ring.innerHTML = ringSvg(pct, Number(q.quota) || 0, q.status) +
+        `<div class="ring-label" aria-hidden="true"><span class="ring-pct">${nf(pct, 0)} %</span><span class="ring-of">${escapeHtml(tp('db_of', {q: nf(q.quota || 0, 0)}))}</span></div>`;
+    ring.setAttribute('aria-valuenow', Math.min(100, pct).toFixed(1));
+    ring.setAttribute('aria-valuetext', tp('db_quota_text', {pct: nf(pct, 1), q: nf(q.quota || 0, 0), remote: hoursText(q.remote || 0), max: hoursText(q.max_remote || 0)}));
+    setPill('db-quota-pill', QUOTA_PILLS[q.status] || null);
+    document.getElementById('db-quota-remote').textContent = hoursText(q.remote || 0);
+    const room = document.getElementById('db-quota-room');
+    room.textContent = (q.room || 0) < 0 ? `${t('db_over')}: ${hoursText(-q.room)}` : hoursText(q.room || 0);
+    room.style.color = (q.room || 0) < 0 ? 'var(--error)' : '';
+
+    // Stunden <Monat>
+    const h = db.hours || {};
+    document.getElementById('card-hours-title').textContent = tp('db_hours', {month: monthOnly});
+    const inMonth = db.today && db.today.startsWith(`${db.year}-${String(db.month).padStart(2, '0')}`);
+    document.getElementById('db-hours-actual').textContent = nf(h.actual || 0, 2);
+    document.getElementById('db-hours-target').textContent = inMonth
+        ? tp('db_until_today', {h: nf(h.target_to_date || 0, 0)}) : tp('db_of_month', {h: nf(h.target_month || 0, 0)});
+    document.getElementById('db-weeks').innerHTML = `<div class="bars">${weekBarsSvg(db.weeks)}</div>`;
+
+    // Kalender
+    document.getElementById('card-cal-title').textContent = tp('db_calendar', {month});
+    document.getElementById('db-calendar').innerHTML = calendarHtml(db.calendar);
+
+    // Letzte Einträge
+    document.getElementById('db-recent').innerHTML = recentEntriesHtml(viewRecords(), db.calendar);
+}
+
 applyDarkMode();   // before the state arrives: stored choice or system setting
 if (window.matchMedia) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1932,6 +2510,7 @@ if (window.matchMedia) {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+    showView(viewFromHash(), {focus: false});
     loadState();
     const today = localToday();
     document.getElementById('input-date').value = today;

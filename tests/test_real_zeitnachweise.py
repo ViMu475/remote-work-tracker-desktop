@@ -57,7 +57,9 @@ class TestRealStatements:
 
     def test_session_count_matches_pdf_lines(self, service, pdf_path):
         result = service._parse_sap_timestatement(pdf_path)
-        assert len(result['sessions']) == _expected_session_count(pdf_path)
+        # a booking with only one time is no session; the statement check reports it (services/statement_check.py)
+        incomplete = sum(len(d['incomplete']) for d in result.get('day_info') or [])
+        assert len(result['sessions']) + incomplete == _expected_session_count(pdf_path)
 
     def test_sessions_are_plausible(self, service, pdf_path):
         result = service._parse_sap_timestatement(pdf_path)

@@ -21,10 +21,11 @@ from services.calculation import (
 )
 from services.pdf_service import PDFService
 from services.report_service import ReportService, report_filename
-from services import flex_analysis, flex_monitor, flex_service
+from services import flex_analysis, flex_monitor, flex_service, statement_check
 from services.final_report import build_final_report, normalize_history, sort_history
 from services.statement_import import (
-    annotate_with_state, apply_batch, clean_flex_balance, failed_report, review_batch, review_statement
+    annotate_with_state, apply_batch, clean_flex_balance, failed_report, review_batch, review_statement,
+    store_statement_checks
 )
 from services.history_service import (
     build_month_record, month_has_entries, month_prefix, update_quarter_summary
@@ -200,6 +201,7 @@ def protokoll():
     }
     day_list.append(new_entry)
     state['daily_records'][datum] = day_list
+    statement_check.auto_acknowledge(state, datum)      # the missing booking was entered
 
     state_service.recalc_monthly_totals(state)
     state_service.save_state(state)
@@ -241,6 +243,9 @@ def analyze_pdf():
         file.save(temp_path)
 
         result = pdf_service.analyze_pdf(temp_path)
+        # statement check: the dialog shows incomplete days before the user takes the statement over
+        if isinstance(result, dict):
+            result['checks'] = _statement_findings(result)
 
         return jsonify(result)
 
@@ -258,6 +263,35 @@ def analyze_pdf():
             shutil.rmtree(scratch_dir, ignore_errors=True)
 
 _clean_flex_balance = clean_flex_balance
+
+
+def _statement_month(data):
+    """(year, month) of a statement: from its header, else from its first day line or session; or None."""
+    structure = data.get('structure') if isinstance(data.get('structure'), dict) else {}
+    year, month = data.get('year', structure.get('year')), data.get('month', structure.get('month'))
+    if isinstance(year, int) and isinstance(month, int) and not isinstance(year, bool) \
+            and not isinstance(month, bool) and 1990 <= year <= 2100 and 1 <= month <= 12:
+        return year, month
+    for item in (data.get('day_info') or []) + (data.get('sessions') or []):
+        day = statement_check._iso(item.get('date')) if isinstance(item, dict) else None
+        if day:
+            return int(day[:4]), int(day[5:7])
+    return None
+
+
+def _statement_findings(result, settings=None):
+    """Findings of an analysed statement, limited to its month."""
+    period = _statement_month(result)
+    if period is None:
+        return []
+    key = statement_check.month_key(*period)
+    if settings is None:
+        try:
+            with _state_lock:
+                settings = state_service.load_state().get('statement_check_settings')
+        except Exception:
+            settings = None
+    return [f for f in statement_check.check_statement(result, settings) if f['date'][:7] == key]
 
 
 @api.route('/pdf/import', methods=['POST'])
@@ -404,6 +438,12 @@ def import_pdf_sessions():
             state['gleitzeit_saldo'] = flex
         flex_service.record_flex(state, flex)
 
+    # statement check of the month (computed again on every import, acknowledgements kept)
+    checks = []
+    period = _statement_month(data)
+    if period and (data.get('day_info') or data.get('messages')):
+        checks = store_statement_checks(state, period[0], period[1], data)
+
     state_service.recalc_monthly_totals(state)
     state_service.save_state(state)
 
@@ -422,6 +462,7 @@ def import_pdf_sessions():
         'updated_count': updated_count,
         'confirmed_count': confirmed_count,
         'errors': errors,
+        'checks': checks,
         'state': state
     })
 
@@ -497,6 +538,30 @@ def import_pdf_batch():
         message = f"{imported} months imported" + (f", {rejected} rejected" if rejected else '')
     return jsonify({'success': True, 'message': message, 'imported_count': imported,
                     'rejected_count': rejected, 'results': results, 'state': state})
+
+
+def _statement_ack(acknowledged):
+    data = _json_body()
+    state = state_service.load_state()
+    if not statement_check.acknowledge(state, data.get('date'), data.get('code'), acknowledged):
+        lang = state.get('language', 'de')
+        return jsonify({'success': False,
+                        'message': 'Prüfpunkt nicht gefunden' if lang == 'de' else 'Check item not found'}), 404
+    state_service.recalc_monthly_totals(state)
+    state_service.save_state(state)
+    return jsonify({'success': True, 'state': state})
+
+
+@api.route('/statement_check/ack', methods=['POST'])
+def statement_check_ack():
+    """Mark a finding of the statement check as checked ({date, code}); it stays documented, shown grey."""
+    return _statement_ack(_json_body().get('acknowledged', True) is not False)
+
+
+@api.route('/statement_check/unack', methods=['POST'])
+def statement_check_unack():
+    """Undo "checked" for a finding ({date, code})."""
+    return _statement_ack(False)
 
 
 @api.route('/delete/<entry_id>', methods=['DELETE'])
@@ -605,6 +670,7 @@ def update_record(entry_id):
         target_list = [] if target_list is None else ([target_list] if isinstance(target_list, dict) else [])
     target_list.append(updated_entry)
     state['daily_records'][datum] = target_list
+    statement_check.auto_acknowledge(state, datum)      # the booking of that day was corrected
 
     state_service.recalc_monthly_totals(state)
     state_service.save_state(state)
@@ -932,7 +998,9 @@ def monthly_pdf():
 
     try:
         language = state.get('language', 'de')
-        pdf = report_service.generate_monthly_pdf(month_data, day_records, language)
+        open_items = statement_check.open_findings(
+            state, statement_check.month_key(target_year, Config.MONATS_NUMMERN.get(target_month, 1)))
+        pdf = report_service.generate_monthly_pdf(month_data, day_records, language, open_items=open_items)
         filename = report_filename(target_month, target_year, language)
         return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename={filename}'})
     except Exception as e:
@@ -1009,6 +1077,8 @@ def restore_state():
         else:
             del new_state['gleitzeit_saldo']
     new_state['gleitzeit_verlauf'] = flex_service.normalize_series(new_state.get('gleitzeit_verlauf'))  # older backups: empty
+    if 'statement_checks' in new_state:
+        new_state['statement_checks'] = statement_check.normalize_checks(new_state['statement_checks'])
     try:
         state_service.recalc_monthly_totals(new_state)  # a backup may carry stale totals
     except Exception:
@@ -1023,6 +1093,7 @@ def restore_state():
 def delete_all_entries():
     state = state_service.load_state()
     state['daily_records'] = {}
+    state['statement_checks'] = {}              # the findings belong to the imported statements
     # without its entries the flextime monitor has nothing to stand on: start again from the next statement
     # (the month-end balances of earlier statements stay in the flextime trend)
     flex_monitor.reset(state)
@@ -1070,8 +1141,9 @@ def clear_all_history():
     state['gleitzeit_verlauf'] = []
     flex_monitor.reset(state)               # balance, free days, note (the balance would bring a chart point back)
 
-    # Clear daily records
+    # Clear daily records and the statement checks
     state['daily_records'] = {}
+    state['statement_checks'] = {}
 
     # Reset to current system month
     now = datetime.now()

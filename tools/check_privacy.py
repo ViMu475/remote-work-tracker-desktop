@@ -36,6 +36,8 @@ TEXT_SUFFIXES = {'.py', '.js', '.html', '.css', '.json', '.md', '.txt', '.sh', '
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}')
 ALLOWED_MAIL_DOMAINS = ('example.com', 'example.org', 'users.noreply.github.com')
+# The one public contact address, allowed only in the "About" dialog of the app (exact file and address).
+PUBLIC_CONTACT = {('templates/index.html', 'illyriasupport@gmail.com')}
 RULES = [
     ('street address', re.compile(r'\b[A-ZÄÖÜ][a-zäöüß]+(?:straße|strasse|str\.|weg|platz|allee|gasse)\s+\d+[a-z]?\b')),
     ('postal code and city', re.compile(r'\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]{2,}\b')),
@@ -94,7 +96,10 @@ def scan(root, paths=None):
             continue
         for number, line in enumerate(lines, 1):
             for match in EMAIL.finditer(line):
-                if not match.group(0).lower().endswith(ALLOWED_MAIL_DOMAINS):
+                address = match.group(0).lower()
+                if (rel.replace(os.sep, '/'), address) in PUBLIC_CONTACT:
+                    continue
+                if not address.endswith(ALLOWED_MAIL_DOMAINS):
                     findings.append((rel, number, 'e-mail address'))
             for label, pattern in RULES:
                 if pattern.search(line):

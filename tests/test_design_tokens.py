@@ -86,5 +86,7 @@ def test_dark_media_block_matches_dark_class():
 
 
 def test_page_uses_no_external_resources_and_has_a_focus_style():
-    assert 'http://' not in HTML.replace('http://www.w3.org', '') and 'https://' not in HTML
+    # the only web addresses are the links of the "About" dialog (plain links, nothing is loaded from them)
+    html = re.sub(r'<a\b[^>]*\bhref="https://github\.com/ViMu475[^"]*"', '<a', HTML)
+    assert 'http://' not in html.replace('http://www.w3.org', '') and 'https://' not in html
     assert ':focus-visible{outline:3px solid var(--primary);outline-offset:2px}' in CSS.replace('\n', '')

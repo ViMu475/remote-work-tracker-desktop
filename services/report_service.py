@@ -11,11 +11,13 @@ TEXTS = {
     'de': {'title': 'Monatsbericht {month} {year}', 'soll': 'Soll-Stunden gesamt', 'ist': 'Ist Arbeitszeit',
            'remote': 'Ist Remote', 'quote': 'Individuelle Quote', 'max': 'Max Remote', 'days': 'Tägliche Einträge:',
            'line': '{date}: {start}-{end} Pause {pause} min | Remote {remote}h | Gesamt {total}h',
-           'file': 'Monatsbericht_{month}_{year}.pdf'},
+           'file': 'Monatsbericht_{month}_{year}.pdf',
+           'open_items': 'Offene Punkte im Nachweis', 'open_item': '{date}: {text}'},
     'en': {'title': 'Monthly report {month} {year}', 'soll': 'Target hours', 'ist': 'Actual working time',
            'remote': 'Actual remote', 'quote': 'Individual quota', 'max': 'Max remote', 'days': 'Daily entries:',
            'line': '{date}: {start}-{end} break {pause} min | remote {remote}h | total {total}h',
-           'file': 'Monthly_report_{month}_{year}.pdf'},
+           'file': 'Monthly_report_{month}_{year}.pdf',
+           'open_items': 'Open items in the statement', 'open_item': '{date}: {text}'},
 }
 
 
@@ -53,8 +55,12 @@ def report_filename(month_name, year, language='de'):
 
 
 class ReportService:
-    def generate_monthly_pdf(self, month_data, day_records, language='de'):
-        """The monthly report as PDF bytes, in German (comma, 04.11.2030) or English (point, 04/11/2030)."""
+    def generate_monthly_pdf(self, month_data, day_records, language='de', open_items=None):
+        """The monthly report as PDF bytes, in German (comma, 04.11.2030) or English (point, 04/11/2030).
+
+        `open_items`: findings of the statement check that were not acknowledged (services/statement_check.py);
+        they get their own section, which is left out when there are none.
+        """
         language = language if language in TEXTS else 'de'
         tx = TEXTS[language]
         buffer = io.BytesIO()
@@ -90,6 +96,25 @@ class ReportService:
                                          remote=_number(r['remoteStundenHeute'], language),
                                          total=_number(r['totalStundenHeute'], language))
                 c.drawString(2*cm, y, line[:120])
+                y -= 0.5*cm
+                if y < 2*cm:
+                    c.showPage()
+                    y = height - 2*cm
+
+        items = [f for f in open_items or [] if isinstance(f, dict) and f.get('date')]
+        if items:
+            if y < 4*cm:
+                c.showPage()
+                y = height - 2*cm
+            y -= 0.5*cm
+            c.setFont("Helvetica-Bold", 12)
+            c.drawString(2*cm, y, tx['open_items'] + ':')
+            y -= 0.6*cm
+            c.setFont("Helvetica", 9)
+            for f in items:
+                marker = '!' if f.get('level') == 'red' else '?'
+                text = f.get('text_en' if language == 'en' else 'text_de') or f.get('code', '')
+                c.drawString(2*cm, y, (f"{marker} " + tx['open_item'].format(date=_date(f['date'], language), text=text))[:120])
                 y -= 0.5*cm
                 if y < 2*cm:
                     c.showPage()
