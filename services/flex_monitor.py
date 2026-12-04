@@ -25,15 +25,22 @@ Nothing here changes the state; StateService stores the result as `state['flex_m
 """
 import calendar
 import math
+from fractions import Fraction
 from datetime import date, timedelta
 
 from services import flex_service
 from services.calculation import statement_break_minutes
-from services.flex_analysis import _clock, _minutes, _number, target_hours, workdays
+from services.flex_analysis import _clock, _minutes, _number, target_hours, target_seconds, workdays
+from services.timeexact import (
+    SECONDS_PER_HOUR, SECONDS_PER_MINUTE, TOLERANCE, entry_net_seconds, exceeds, falls_below, hours, hours_exact, hours_to_seconds,
+    ratio, statement_hours_to_seconds,
+)
 
 FREE_KINDS = ('flex_day', 'leave')        # flextime day: costs the target hours; leave: neutral
 MAX_DAY_HOURS = 10.0                      # never plan more than 10 h net on a day
 MAX_CREDIT_HOURS = 10.0                   # the time system credits at most 10 h a day (statutory maximum)
+MAX_DAY_SECONDS = int(MAX_DAY_HOURS * SECONDS_PER_HOUR)
+MAX_CREDIT_SECONDS = int(MAX_CREDIT_HOURS * SECONDS_PER_HOUR)
 OLD_STATEMENT_DAYS = 31                   # a key date older than this: ask for a current statement
 LATEST_END = 20 * 60                      # work after 20:00 does not count
 AVERAGE_DAYS = 10                         # the usual start: median of the last 10 worked days
@@ -68,12 +75,13 @@ def _entries_by_day(state):
 
 
 def _net(entries):
-    return sum(_number(e.get('totalStundenHeute')) for e in entries)
+    """Net seconds of the entries of one day (exact)."""
+    return sum(entry_net_seconds(e) for e in entries)
 
 
 def _credit(net):
-    """Hours the time system credits for a day with `net` hours worked."""
-    return min(net, MAX_CREDIT_HOURS)
+    """Seconds the time system credits for a day with `net` seconds worked."""
+    return min(net, MAX_CREDIT_SECONDS)
 
 
 def _plain_import(entries):
@@ -94,29 +102,32 @@ def basis(state):
         key = date(year, month, calendar.monthrange(year, month)[1])      # older statements: the whole month
     if key is None:
         return None
-    credited = {}
+    credited = {}                       # date -> seconds the statement credited (2 decimals: exact)
     raw = saldo.get('credited')
-    for day, hours in (raw.items() if isinstance(raw, dict) else []):
-        d, h = _iso(day), _hours(hours)
+    for day, value in (raw.items() if isinstance(raw, dict) else []):
+        d, h = _iso(day), _hours(value)
         if d and h is not None:
-            credited[d] = h
-    carried = _hours(saldo.get('carried')) or 0.0
+            credited[d] = statement_hours_to_seconds(h)
+    carried = _hours(saldo.get('carried'))
+    carried = hours_to_seconds(carried) if carried is not None else 0     # sum of whole seconds, kept unrounded
     carried_until = _iso(saldo.get('carried_until'))
-    return {'total': _hours(saldo['total']), 'key_date': key, 'year': year if valid_month else key.year,
+    return {'total': statement_hours_to_seconds(_hours(saldo['total'])), 'key_date': key,
+            'year': year if valid_month else key.year,
             'month': month if valid_month else key.month, 'credited': credited,
             'carried': carried, 'carried_until': carried_until,
             'counted_until': max(key, carried_until) if carried_until else key}
 
 
 def _day_delta(base, day, entries, per_day):
-    """What one day with entries adds to the balance: (delta, credited or None), or None when it adds nothing."""
+    """What one day with entries adds to the balance in seconds: (delta, credited or None), or None when it adds
+    nothing. The statement shows 2 decimals, so a day within 18 s of what it credited is no correction."""
     net = _credit(_net(entries))
     if day > base['counted_until']:
-        return net - target_hours(day, per_day), None
+        return net - target_seconds(day, per_day), None
     if ((day.year, day.month) == (base['year'], base['month']) and base['credited']
             and (base['carried_until'] is None or day > base['carried_until']) and not _plain_import(entries)):
-        credited = base['credited'].get(day, 0.0)
-        if abs(net - credited) > 0.005:
+        credited = base['credited'].get(day, 0)
+        if abs(net - credited) > TOLERANCE:
             return net - credited, credited
     return None
 
@@ -134,11 +145,16 @@ def free_days(state):
 
 def latest_end(start, net_hours):
     """Latest time to leave ('HH:MM') when starting at `start` and working at most `net_hours` net,
-    with the break the time system deducts; never after 20:00. None without a valid start."""
+    with the break the time system deducts; never after 20:00. None without a valid start.
+
+    `net_hours` may be exact (Fraction); a float is taken to the whole second. The allowed net time is taken
+    in whole minutes with a tolerance of 18 s (half of the 0.01 h the statement shows): 8.9981 h (shown as
+    9.00 h) allow 9:00 net, 36 s of room do not allow one more minute."""
     begin = _minutes(start)
     if begin is None:
         return None
-    limit = round(max(0.0, net_hours) * 60)
+    seconds = net_hours * SECONDS_PER_HOUR if isinstance(net_hours, Fraction) else hours_to_seconds(net_hours)
+    limit = max(0, math.floor((Fraction(seconds) + TOLERANCE) / SECONDS_PER_MINUTE))
     gross = 0
     for minutes in range(0, 16 * 60 + 1):              # the net time never decreases with a longer day
         if minutes - statement_break_minutes(minutes) > limit:
@@ -172,7 +188,7 @@ def _previous_month_over(state, today, limit):
             end = entry['vorperiode']
         elif (entry['jahr'], entry['monat']) == (prev_year, prev_month) and isinstance(entry.get('gesamt'), (int, float)):
             end = entry['gesamt'] if end is None else end
-    if end is None or end <= limit:
+    if end is None or not exceeds(hours_to_seconds(end), hours_to_seconds(limit)):      # 2 decimals, like the statement
         return None
     return {'jahr': prev_year, 'monat': prev_month, 'monat_name': flex_service.MONTH_NAMES[prev_month - 1], 'gesamt': end}
 
@@ -192,26 +208,30 @@ def compute(state, today=None):
     by_day = _entries_by_day(state)
     free = free_days(state)
     key = base['counted_until']          # days up to here are in the statement (or carried from a closed month)
+    limit_s = hours_to_seconds(limit)
+    per_day_s = hours_to_seconds(per_day)
+    # everything below is in seconds (Fraction where a share is spread over days); rounded only in the result
 
     # 1. the balance today
-    since, corrections, changes = 0.0, 0.0, []
+    since, corrections, changes, exact_changes = 0, 0, [], {}
     for day, entries in sorted(by_day.items()):
         found = _day_delta(base, day, entries, per_day)
         if found is None:
             continue
         delta, credited = found
-        item = {'datum': day.isoformat(), 'net': round(_net(entries), 2), 'delta': round(delta, 2)}
+        item = {'datum': day.isoformat(), 'net': hours(_net(entries)), 'delta': hours(delta)}
+        exact_changes[item['datum']] = delta
         if credited is None:
             since += delta
-            changes.append(dict(item, soll=round(target_hours(day, per_day), 2), kind='after'))
+            changes.append(dict(item, soll=hours(target_seconds(day, per_day)), kind='after'))
         else:
             corrections += delta
-            changes.append(dict(item, credited=round(credited, 2), kind='correction'))
+            changes.append(dict(item, credited=hours(credited), kind='correction'))
 
-    taken_flex, unrecorded = 0.0, []
+    taken_flex, unrecorded = 0, []
     day = key + timedelta(days=1)
     while day < today:
-        soll = target_hours(day, per_day)
+        soll = target_seconds(day, per_day)
         if soll > 0 and day not in by_day:
             if free.get(day) == 'flex_day':
                 taken_flex -= soll
@@ -223,73 +243,77 @@ def compute(state, today=None):
 
     # 2. the rest of the month: open working days and the days marked as free (today included)
     first_open = max(today, key + timedelta(days=1))
-    open_days, planned = [], []
+    open_days, planned, planned_flex = [], [], 0
     for d in (workdays(first_open, month_end, per_day) if first_open <= month_end else []):
         if d in by_day:
             continue
         if d in free:
-            planned.append({'datum': d.isoformat(), 'kind': free[d], 'soll': round(target_hours(d, per_day), 2)})
+            planned.append({'datum': d.isoformat(), 'kind': free[d], 'soll': hours(target_seconds(d, per_day))})
+            if free[d] == 'flex_day':
+                planned_flex -= target_seconds(d, per_day)
         else:
             open_days.append(d)
-    planned_flex = -sum(p['soll'] for p in planned if p['kind'] == 'flex_day')
     end_if_target = current + planned_flex              # balance at the end of the month, open days exactly at target
 
     start = _usual_start(by_day, per_day, today)
 
     # 3. the plan: what is left up to the limit, spread over the open days
-    room = limit - end_if_target
-    plan_days, end_with_plan = [], end_if_target
+    room = limit_s - end_if_target
+    plan_days, end_with_plan = [], Fraction(end_if_target)
     if open_days:
-        share = room / len(open_days)
+        share = ratio(room, len(open_days))
         for d in open_days:
-            soll = target_hours(d, per_day)
-            max_net = min(MAX_DAY_HOURS, max(0.0, soll + share))
+            soll = target_seconds(d, per_day)
+            max_net = min(Fraction(MAX_DAY_SECONDS), max(Fraction(0), soll + share))
             end_with_plan += max_net - soll
-            plan_days.append({'datum': d.isoformat(), 'weekday': d.weekday(), 'soll': round(soll, 2),
-                              'max_net': round(max_net, 2), 'delta': round(max_net - soll, 2),
-                              'start': start, 'latest_end': latest_end(start, max_net)})
-    reachable = end_with_plan <= limit + 0.005
+            plan_days.append({'datum': d.isoformat(), 'weekday': d.weekday(), 'soll': hours(soll),
+                              'max_net': hours(max_net), 'delta': hours(max_net - soll),
+                              'start': start, 'latest_end': latest_end(start, max_net / SECONDS_PER_HOUR)})
+    # every threshold decision below compares the balance at statement resolution (2 decimals, 36 s) with the
+    # threshold: 40 h + 12 s shows 40.00 and is not above 40 h, 40 h + 18 s shows 40.01 and is
+    reachable = not exceeds(end_with_plan, limit_s)
 
     flex_days = None
-    if end_if_target > limit + 0.005:
-        need = end_if_target - limit
-        count = math.ceil(need / per_day - 1e-9)
-        flex_days = {'need': round(need, 2), 'days': count, 'possible': count <= len(open_days),
-                     'end_balance': round(end_if_target - count * per_day, 2)}
+    if exceeds(end_if_target, limit_s):
+        need = end_if_target - limit_s
+        count = -(-need // per_day_s) if per_day_s > 0 else 0
+        flex_days = {'need': hours(need), 'days': count, 'possible': count <= len(open_days),
+                     'end_balance': hours(end_if_target - count * per_day_s)}
 
     # 4. informing the supervisor: required as soon as the balance really is above the limit
-    must_inform = current > limit + 0.005
+    must_inform = exceeds(current, limit_s)
 
     # 5. hours above 60 are cut off at the end of the month; below -40 h (-60 h) the balance is yellow (red)
-    cap = flex_service.CAP_LIMIT
+    cap_s = hours_to_seconds(flex_service.CAP_LIMIT)
+    neg_yellow_s = hours_to_seconds(flex_service.NEG_YELLOW)
     cap_info = None
-    if current > cap + 0.005:
-        cap_info = {'over_now': round(current - cap, 2)}
+    if exceeds(current, cap_s):
+        cap_info = {'over_now': hours(current - cap_s)}
     negative = None
-    if end_if_target < -flex_service.NEG_YELLOW - 0.005 or current < -flex_service.NEG_YELLOW - 0.005:
-        need = max(0.0, -flex_service.NEG_YELLOW - end_if_target)
-        room_up = sum(MAX_CREDIT_HOURS - target_hours(d, per_day) for d in open_days)
-        negative = {'status': flex_service.status(current), 'need': round(need, 2),
-                    'per_day': round(need / len(open_days), 2) if open_days else None,
-                    'reachable': need <= room_up + 0.005}
+    if falls_below(end_if_target, -neg_yellow_s) or falls_below(current, -neg_yellow_s):
+        need = max(0, -neg_yellow_s - end_if_target)
+        room_up = sum(MAX_CREDIT_SECONDS - target_seconds(d, per_day) for d in open_days)
+        negative = {'status': flex_service.status(hours_exact(current)), 'need': hours(need),
+                    'per_day': hours(ratio(need, len(open_days))) if open_days else None,
+                    'reachable': not exceeds(need, room_up)}
 
     result.update({
         'available': True,
-        'statement': {'total': round(base['total'], 2), 'key_date': base['key_date'].isoformat(),
+        'statement': {'total': hours(base['total']), 'key_date': base['key_date'].isoformat(),
                       'year': base['year'], 'month': base['month']},
-        'carried': round(base['carried'], 2),
+        'carried': hours(base['carried']),
         'carried_until': base['carried_until'].isoformat() if base['carried_until'] else None,
-        'since_statement': round(since, 2),
-        'corrections': round(corrections, 2),
-        'flex_days_taken': round(taken_flex, 2),
+        'since_statement': hours(since),
+        'corrections': hours(corrections),
+        'flex_days_taken': hours(taken_flex),
         'changes': changes,
         'unrecorded_days': unrecorded,
-        'current': round(current, 2),
-        'status': flex_service.status(current),
-        'over_by': round(max(0.0, current - limit), 2),
+        'current': hours(current),
+        'status': flex_service.status(hours_exact(current)),
+        'over_by': hours(max(0, current - limit_s)),
         'usual_start': start,
-        'end_if_target': round(end_if_target, 2),
-        'plan': {'days': plan_days, 'room': round(room, 2), 'end_balance': round(end_with_plan, 2),
+        'end_if_target': hours(end_if_target),
+        'plan': {'days': plan_days, 'room': hours(room), 'end_balance': hours(end_with_plan),
                  'reachable': reachable, 'flex_days': flex_days, 'planned_free': planned},
         'counted_until': key.isoformat(),
         'statement_age_days': (today - key).days,
@@ -297,13 +321,15 @@ def compute(state, today=None):
         'max_credit': MAX_CREDIT_HOURS,
         'statement_month': f"{base['year']}-{base['month']:02d}",
         # hours the statement credited per day, while corrections of its month still count (entry preview)
-        'credited': ({d.isoformat(): round(h, 2) for d, h in sorted(base['credited'].items())}
+        'credited': ({d.isoformat(): hours(h) for d, h in sorted(base['credited'].items())}
                      if base['carried_until'] is None else {}),
         'target_by_day': {d.isoformat(): target_hours(d, per_day)
                           for d in (date(today.year, today.month, n) for n in range(1, month_end.day + 1))},
         'notify': {'required': must_inform, 'previous_over': _previous_month_over(state, today, limit)},
         'cap_info': cap_info,
         'negative': negative,
+        # the same balance in exact seconds (the numbers above are rounded), for the overview's trend line
+        'exact_seconds': {'current': current, 'flex_days_taken': taken_flex, 'changes': exact_changes},
     })
     return result
 
@@ -325,7 +351,7 @@ def fold_month(state, year, month):
         return None
 
     by_day = _entries_by_day(state)
-    added = 0.0
+    added = 0                                       # seconds, exact
     for day, entries in by_day.items():
         if first <= day <= last:
             found = _day_delta(base, day, entries, per_day)
@@ -334,13 +360,13 @@ def fold_month(state, year, month):
     free = free_days(state)
     for day, kind in free.items():
         if first <= day <= last and kind == 'flex_day' and day > base['counted_until'] and day not in by_day:
-            added -= target_hours(day, per_day)
+            added -= target_seconds(day, per_day)
 
     saldo = state['gleitzeit_saldo']
-    saldo['carried'] = round(base['carried'] + added, 2)
+    saldo['carried'] = hours_exact(base['carried'] + added)       # not rounded: converts back to the same seconds
     saldo['carried_until'] = max(base['counted_until'], last).isoformat()
     state['flex_free_days'] = {d.isoformat(): k for d, k in sorted(free.items()) if not first <= d <= last}
-    return round(added, 2)
+    return hours(added)
 
 
 def statement_order(flex):

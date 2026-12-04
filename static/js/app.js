@@ -1003,7 +1003,7 @@ async function handleProtokoll() {
 
     const flexAfter = flexAfterForm();
     const flexBefore = flexMonitor() ? flexMonitor().current : null;
-    if (flexAfter && flexAfter.after > flexAfter.limit + 0.004 && flexAfter.after > flexAfter.before + 0.004
+    if (flexAfter && centiHours(flexAfter.after) > centiHours(flexAfter.limit) && flexAfter.after > flexAfter.before + 0.004
         && !(await confirmDialog(tp('fmon_confirm_over', {balance: signedHours(flexAfter.after), limit: flexAfter.limit}), false))) {
         return;
     }
@@ -1338,8 +1338,10 @@ function drawRemoteChart() {
     const istRemote = parseFloat(data.ist_remote_stunden_laufend) || 0;
     const usedRaw = (istRemote / maxRemote) * 100;
     const usedPercentage = Math.min(usedRaw, 100);
-    const over = usedRaw > 100;
-    const status = over ? 'err' : (maxRemote - istRemote < 10 ? 'warn' : 'ok');
+    // decided on the shown values (2 decimals), like services/dashboard.quota and final_report.is_over_quota
+    const shownRoom = centiHours(maxRemote) - centiHours(istRemote);
+    const over = shownRoom < 0;
+    const status = over ? 'err' : (shownRoom < 1000 ? 'warn' : 'ok');
 
     fill.style.width = usedPercentage.toFixed(2) + '%';
     fill.className = 'bar-fill bar-' + status;
@@ -1452,7 +1454,7 @@ function renderFlexMonitor() {
         <td style="${cell}">${select(p.datum, p.kind)}</td></tr>`}));
     rows.sort((a, b) => a.datum.localeCompare(b.datum));
     const th = (key, align) => `<th style="padding:.3rem .4rem;text-align:${align};border-bottom:1px solid var(--border)">${t(key)}</th>`;
-    const endClass = plan.end_balance > lim + 0.004 ? 'warn-text' : 'font-bold';
+    const endClass = centiHours(plan.end_balance) > centiHours(lim) ? 'warn-text' : 'font-bold';
     parts.push(`<h3 class="font-extrabold mt-2 mb-2">${escapeHtml(tp('fmon_plan_title', {limit: lim}))}</h3>`);
     if (!rows.length) {
         parts.push(`<p class="text-sm muted" data-fmon="plan-none">${t('fmon_plan_none')}</p>`);
@@ -1507,15 +1509,17 @@ function isPlainImport(e) {
 
 // What the entries of one day add to the balance (the rule of services/flex_monitor.py), or null when unknown.
 function dayFlexContribution(m, datum, entries) {
+    // in whole seconds like the server, so the preview equals the balance after saving
     if (!entries.length) return 0;
-    const net = Math.min(m.max_credit || 10, entries.reduce((sum, e) => sum + (Number(e.totalStundenHeute) || 0), 0));
+    const net = Math.min(hoursToSeconds(m.max_credit || 10),
+        entries.reduce((sum, e) => sum + hoursToSeconds(e.totalStundenHeute), 0));
     if (datum > m.counted_until) {
         if (!(datum in (m.target_by_day || {}))) return null;             // another month: target not known here
-        return net - m.target_by_day[datum];
+        return (net - hoursToSeconds(m.target_by_day[datum])) / 3600;
     }
     const credited = m.credited || {};
     if (datum.startsWith(m.statement_month) && Object.keys(credited).length && !entries.every(isPlainImport)) {
-        return net - (credited[datum] || 0);
+        return (net - hoursToSeconds(credited[datum] || 0)) / 3600;
     }
     return 0;
 }
@@ -1543,7 +1547,10 @@ function flexAfterForm() {
     const after_key = datum > m.counted_until;
     const dayNet = others.reduce((sum, e) => sum + (Number(e.totalStundenHeute) || 0), 0) + net;
     const counted = after_key || (datum.startsWith(m.statement_month) && Object.keys(m.credited || {}).length);
-    return {before: m.current, after: m.current + change, change, limit: m.limit, net: dayNet, counted,
+    // start from the exact balance of the server (the shown `current` is rounded to 2 decimals)
+    const exact = m.exact_seconds && Number.isFinite(Number(m.exact_seconds.current)) ? m.exact_seconds.current / 3600 : null;
+    const balance = exact === null ? m.current : exact;
+    return {before: balance, after: Math.round((balance + change) * 3600) / 3600, change, limit: m.limit, net: dayNet, counted,
             basisKind: after_key ? 'soll' : 'credited',
             basis: after_key ? m.target_by_day[datum] : ((m.credited || {})[datum] || 0)};
 }
@@ -1559,7 +1566,7 @@ function updateFlexPreview() {
     if (!p) return;
     const r = flexAfterForm();
     if (!r) { p.classList.add('hidden'); p.textContent = ''; return; }
-    const over = r.after > r.limit + 0.004;
+    const over = centiHours(r.after) > centiHours(r.limit);         // 2 decimals, like the server
     p.textContent = `${tp('fmon_preview', {balance: signedHours(r.after)})} (${signedDelta(r.change)}: ${flexReason(r)})`
         + (over ? ` – ${tp('fmon_preview_over', {limit: r.limit})}` : '');
     p.className = 'mt-2 text-sm font-semibold ' + (over ? 'warn-text' : 'muted');
@@ -1627,9 +1634,10 @@ function updateUI() {
     const displayVerbleibend = Math.max(0, rawVerbleibend);
     verbleibendEl.textContent = `${nf(displayVerbleibend, 2)}h`;
 
-    if (rawVerbleibend < 0) {
+    const shownRoom = centiHours(data.max_remote_stunden) - centiHours(data.ist_remote_stunden_laufend);   // 2 decimals
+    if (shownRoom < 0) {
         verbleibendEl.className = 'kpi kpi-err';
-    } else if (rawVerbleibend < 10) {
+    } else if (shownRoom < 1000) {
         verbleibendEl.className = 'kpi kpi-warn';
     } else {
         verbleibendEl.className = 'kpi kpi-ok';
@@ -1767,14 +1775,29 @@ function updateUI() {
 
 const MONTH_NUMBERS = {Januar:1, Februar:2, 'März':3, April:4, Mai:5, Juni:6, Juli:7, August:8, September:9, Oktober:10, November:11, Dezember:12};
 
-// Same rules as services/final_report.py: newest month first, over quota when remote > limit (2 decimals).
+// Same rules as services/final_report.py: newest month first, over quota when remote > limit at 2 decimals.
 function sortedHistory(history) {
     return history.slice().sort((a, b) =>
         (b.jahr - a.jahr) || ((MONTH_NUMBERS[b.monat] || 0) - (MONTH_NUMBERS[a.monat] || 0)));
 }
 
+// Hours to whole seconds like services/timeexact.hours_to_seconds (.5 away from zero).
+function hoursToSeconds(h) {
+    const v = Number(h || 0) * 3600;
+    return Number.isFinite(v) ? Math.sign(v) * Math.round(Math.abs(v)) : 0;
+}
+
+// Hours as whole hundredths of an hour (0.01 h = 36 s) like services/timeexact.at_statement_resolution:
+// from the exact seconds, .5 away from zero. Every limit decision compares these values (as the statement shows them).
+function centiHours(h) {
+    const s = hoursToSeconds(h);
+    return Math.sign(s) * Math.round(Math.abs(s) / 36);
+}
+
+// final_report.is_over_quota: decided on the values at 2 decimals like the statement (69.38 h against a limit of
+// 69.375 h shows 69.38 / 69.38 and is not over it; 18 s above a limit round up and are).
 function isOverQuota(m) {
-    return Number(m.ist_remote_stunden_laufend || 0).toFixed(2) * 1 > Number(m.max_remote_stunden || 0).toFixed(2) * 1;
+    return centiHours(m.ist_remote_stunden_laufend) > centiHours(m.max_remote_stunden);
 }
 
 function escapeHtml(v) {
@@ -1896,7 +1919,7 @@ function renderFlexMonth(a) {
         <td style="${left}">${dateLabel(d.datum)}</td>
         <td style="${cell}">${d.start ? `${d.start}–${d.end}` : ''}</td><td style="${cell}">${d.entries ? f2(d.net) + 'h' : ''}</td>
         <td style="${cell};${tone(d.delta)};font-weight:700">${d.soll || d.net ? signedHours(d.delta) : ''}</td>
-        <td style="${cell}${flex.vorperiode != null && flex.vorperiode + d.balance > fmLimit ? ';color:var(--error);font-weight:800' : ''}" data-fm-balance${flex.vorperiode != null && flex.vorperiode + d.balance > fmLimit ? ' data-over' : ''}>${signedHours(flex.vorperiode != null ? flex.vorperiode + d.balance : d.balance)}</td>
+        <td style="${cell}${flex.vorperiode != null && centiHours(flex.vorperiode + d.balance) > centiHours(fmLimit) ? ';color:var(--error);font-weight:800' : ''}" data-fm-balance${flex.vorperiode != null && centiHours(flex.vorperiode + d.balance) > centiHours(fmLimit) ? ' data-over' : ''}>${signedHours(flex.vorperiode != null ? flex.vorperiode + d.balance : d.balance)}</td>
         <td style="${left};color:var(--warning);font-weight:600">${d.flags.map(fl => t('fm_flag_' + fl)).join(', ')}</td></tr>`).join('');
     const th = (label, align) => `<th style="padding:.25rem .4rem;text-align:${align};border-bottom:1px solid var(--border)">${t(label)}</th>`;
     return `
@@ -1976,16 +1999,16 @@ function renderFlexChart(flex) {
     const points = series.filter(e => typeof e.gesamt === 'number');
     for (let i = 1; i < points.length; i++) {
         const gap = idx(points[i]) - idx(points[i - 1]) > 1;
-        const overLimit = Math.max(points[i - 1].gesamt, points[i].gesamt) > limits.limit;      // a segment that reaches above the limit is red
+        const overLimit = centiHours(Math.max(points[i - 1].gesamt, points[i].gesamt)) > centiHours(limits.limit);      // a segment that reaches above the limit is red
         parts.push(`<line${overLimit ? ' data-flex-over' : ''} x1="${x(points[i - 1]).toFixed(1)}" y1="${y(points[i - 1].gesamt).toFixed(1)}" x2="${x(points[i]).toFixed(1)}" y2="${y(points[i].gesamt).toFixed(1)}" style="stroke:var(${overLimit ? '--error' : '--primary'})" stroke-width="2.5"${gap ? ' stroke-dasharray="6 5"' : ''}/>`);
     }
     points.forEach((e, i) => {
         const ring = /^red/.test(e.status || '') ? '--error' : /^yellow/.test(e.status || '') ? '--warning' : '--surface';
-        const fill = e.gesamt > limits.limit ? '--error' : '--primary';
+        const fill = centiHours(e.gesamt) > centiHours(limits.limit) ? '--error' : '--primary';
         parts.push(`<circle data-flex-point data-status="${escapeHtml(e.status || '')}" cx="${x(e).toFixed(1)}" cy="${y(e.gesamt).toFixed(1)}" r="5" style="fill:var(${fill});stroke:var(${ring})" stroke-width="${ring === '--surface' ? 2 : 3}"/>`);
         if (points.length <= 14 || i === points.length - 1) {
             const above = e.gesamt >= 0;
-            parts.push(`<text x="${x(e).toFixed(1)}" y="${(y(e.gesamt) + (above ? -10 : 18)).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(${e.gesamt > limits.limit ? '--error' : '--text'});stroke:var(--surface);stroke-width:3px;paint-order:stroke">${signedHours(e.gesamt).replace('h', '')}</text>`);
+            parts.push(`<text x="${x(e).toFixed(1)}" y="${(y(e.gesamt) + (above ? -10 : 18)).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(${centiHours(e.gesamt) > centiHours(limits.limit) ? '--error' : '--text'});stroke:var(--surface);stroke-width:3px;paint-order:stroke">${signedHours(e.gesamt).replace('h', '')}</text>`);
         }
     });
     const stride = Math.ceil(n / 14);

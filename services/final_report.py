@@ -3,15 +3,22 @@
 The same rules are implemented on every platform (Kotlin `FinalReport`, JavaScript in the
 Capacitor and React apps), so a result looks the same everywhere:
 
-* a month is "over quota" when its remote hours exceed its remote limit (compared on 2 decimals);
+* a month is "over quota" when its remote hours exceed its remote limit, decided like the statement on the values
+  at 2 decimals (0.01 h = 36 s, half away from zero, from the exact seconds): 12 s or 17 s above the limit still
+  show the limit and are not over it, 18 s are. The sums stay exact; only the decisions use the rounded values;
 * the history is sorted by year and month;
 * the final report groups the months by quarter and rates each quarter by the share of the
   quarter's remote limit that was used: <= 90 % good, <= 100 % tight, above 100 % exceeded.
 """
+from fractions import Fraction
+
 from config import Config
 from services.calculation import get_quartal_for_month
 from services.flex_service import status as flex_status
 from services.flex_service import summarize as flex_summary
+from services.timeexact import (
+    at_statement_resolution, exceeds, hours, hours_exact, hours_to_seconds, ratio, statement_hours_to_seconds,
+)
 
 GOOD = 'good'
 TIGHT = 'tight'
@@ -28,7 +35,8 @@ def _num(month, key):
 
 
 def is_over_quota(month):
-    return round(_num(month, 'ist_remote_stunden_laufend'), 2) > round(_num(month, 'max_remote_stunden'), 2)
+    """Remote above the limit at statement resolution (2 decimals): what the screen shows decides."""
+    return exceeds(hours_to_seconds(_num(month, 'ist_remote_stunden_laufend')), hours_to_seconds(_num(month, 'max_remote_stunden')))
 
 
 def _sort_key(month):
@@ -60,15 +68,24 @@ def normalize_history(history):
 
 
 def rate(remote, limit):
-    if round(remote, 2) > round(limit, 2):
+    """Rating of the (exact) sums, decided on the values at statement resolution (2 decimals): exceeded when the
+    shown remote is above the shown limit, tight when it is above 90 % of the shown limit."""
+    remote = at_statement_resolution(hours_to_seconds(remote))
+    limit = at_statement_resolution(hours_to_seconds(limit))
+    if remote > limit:
         return EXCEEDED
-    if limit > 0 and remote > TIGHT_FROM * limit:
+    if limit > 0 and remote > Fraction(TIGHT_FROM) * limit:
         return TIGHT
     return GOOD
 
 
 def _quote(remote, soll):
-    return remote / soll * 100 if soll > 0 else 0.0
+    return float(ratio(hours_to_seconds(remote), hours_to_seconds(soll)) * 100) if soll > 0 else 0.0
+
+
+def _sum_hours(values):
+    """Sum of hours, added up exactly in whole seconds."""
+    return hours_exact(sum(hours_to_seconds(v) for v in values))
 
 
 def _month_row(m, flex=None):
@@ -103,7 +120,7 @@ def _quarter_flex(rows):
     """(balance at the end of the quarter, change during the quarter) from the months that have flextime data."""
     totals = [r['flex_total'] for r in rows if r['flex_total'] is not None]
     changes = [r['flex_change'] for r in rows if r['flex_change'] is not None]
-    return (totals[-1] if totals else None), (round(sum(changes), 2) if changes else None)
+    return (totals[-1] if totals else None), (hours(sum(statement_hours_to_seconds(c) for c in changes)) if changes else None)
 
 
 def build_final_report(history, flex_series=None):
@@ -123,22 +140,23 @@ def build_final_report(history, flex_series=None):
     quarters = []
     for label in sorted(groups, key=_quartal_key):
         rows = groups[label]
-        remote = sum(r['remote'] for r in rows)
-        limit = sum(r['max_remote'] for r in rows)
-        soll = sum(r['soll'] for r in rows)
+        remote = _sum_hours(r['remote'] for r in rows)
+        limit = _sum_hours(r['max_remote'] for r in rows)
+        soll = _sum_hours(r['soll'] for r in rows)
         flex_end, flex_change = _quarter_flex(rows)
         quarters.append({
             'quartal': label, 'months': rows, 'flex_end': flex_end, 'flex_change': flex_change,
             'flex_status': flex_status(flex_end),
             'month_count': len(rows), 'complete': len(rows) >= MIN_MONTHS_FOR_COMPLETE_QUARTER,
-            'remote': remote, 'max_remote': limit, 'soll': soll, 'gesamt': sum(r['gesamt'] for r in rows),
+            'remote': remote, 'max_remote': limit, 'soll': soll, 'gesamt': _sum_hours(r['gesamt'] for r in rows),
             'actual_quote': _quote(remote, soll), 'months_over': sum(1 for r in rows if r['over']),
-            'usage': remote / limit if limit > 0 else 0.0, 'rating': rate(remote, limit),
+            'usage': float(ratio(hours_to_seconds(remote), hours_to_seconds(limit))) if limit > 0 else 0.0,
+            'rating': rate(remote, limit),
         })
 
-    remote = sum(q['remote'] for q in quarters)
-    limit = sum(q['max_remote'] for q in quarters)
-    soll = sum(q['soll'] for q in quarters)
+    remote = _sum_hours(q['remote'] for q in quarters)
+    limit = _sum_hours(q['max_remote'] for q in quarters)
+    soll = _sum_hours(q['soll'] for q in quarters)
     overall = {
         'months': sum(q['month_count'] for q in quarters), 'months_over': sum(q['months_over'] for q in quarters),
         'quarters': len(quarters), 'quarters_exceeded': sum(1 for q in quarters if q['rating'] == EXCEEDED),

@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import threading
+from fractions import Fraction
 from datetime import datetime, timezone
 from config import Config
 from services import dashboard, flex_monitor
@@ -11,8 +12,10 @@ from services.calculation import (
     berechne_soll_stunden_monat,
     check_time_overlap,
     is_working_day_valid,
-    calculate_net_hours
+    calculate_net_hours,
+    soll_sekunden_monat,
 )
+from services.timeexact import entry_net_seconds, entry_remote_seconds, hours_exact, ratio
 
 class StateService:
     def __init__(self, data_file=Config.DATA_FILE):
@@ -164,9 +167,9 @@ class StateService:
         except (IndexError, ValueError):
             quartal_jahr = None
 
-        quartal_remote = 0.0
-        quartal_gesamt = 0.0
-        quartal_soll = 0.0
+        quartal_remote = 0          # seconds, exact
+        quartal_gesamt = 0
+        quartal_soll = 0
 
         dr = state.get('daily_records', {}) or {}
         month_names_de = list(Config.MONATS_NUMMERN.keys())
@@ -180,29 +183,26 @@ class StateService:
                     if monat_name in quartal_monate and (quartal_jahr is None or date_obj.year == quartal_jahr):
                         if isinstance(val, list):
                             for r in val:
-                                try:
-                                    quartal_remote += float(r.get('remoteStundenHeute', 0.0))
-                                    quartal_gesamt += float(r.get('totalStundenHeute', 0.0))
-                                except Exception:
-                                    pass
+                                if isinstance(r, dict):
+                                    quartal_remote += entry_remote_seconds(r, allow_str=True)
+                                    quartal_gesamt += entry_net_seconds(r, allow_str=True)
                 except Exception:
                     pass
 
         for monat_name in quartal_monate:
             monat_nummer = Config.MONATS_NUMMERN[monat_name]
-            soll = berechne_soll_stunden_monat(state['aktuelles_jahr'], monat_nummer, state['soll_stunden_pro_tag'])
-            quartal_soll += soll
+            quartal_soll += soll_sekunden_monat(state['aktuelles_jahr'], monat_nummer, state['soll_stunden_pro_tag'])
 
         return {
-            'quartal_remote': quartal_remote,
-            'quartal_gesamt': quartal_gesamt,
-            'quartal_soll': quartal_soll,
-            'quartal_quote': (quartal_remote / quartal_soll * 100) if quartal_soll > 0 else 0.0
+            'quartal_remote': hours_exact(quartal_remote),
+            'quartal_gesamt': hours_exact(quartal_gesamt),
+            'quartal_soll': hours_exact(quartal_soll),
+            'quartal_quote': float(ratio(quartal_remote, quartal_soll) * 100) if quartal_soll > 0 else 0.0
         }
 
     def recalc_monthly_totals(self, state):
-        total_remote = 0.0
-        total_netto = 0.0
+        total_remote = 0            # seconds, exact
+        total_netto = 0
         dr = state.get('daily_records', {}) or {}
 
         view_month = state.get('view_month', state.get('aktueller_monat'))
@@ -220,18 +220,17 @@ class StateService:
 
                 if isinstance(val, list):
                     for r in val:
-                        try:
-                            total_remote += float(r.get('remoteStundenHeute', 0.0))
-                            total_netto += float(r.get('totalStundenHeute', 0.0))
-                        except Exception:
-                            pass
+                        if isinstance(r, dict):
+                            total_remote += entry_remote_seconds(r, allow_str=True)
+                            total_netto += entry_net_seconds(r, allow_str=True)
 
-        state['current_month_data']['ist_remote_stunden_laufend'] = total_remote
-        state['current_month_data']['ist_arbeitszeit_laufend'] = total_netto
+        state['current_month_data']['ist_remote_stunden_laufend'] = hours_exact(total_remote)
+        state['current_month_data']['ist_arbeitszeit_laufend'] = hours_exact(total_netto)
 
-        soll = berechne_soll_stunden_monat(view_year, view_month_num, state['soll_stunden_pro_tag'])
+        soll_seconds = soll_sekunden_monat(view_year, view_month_num, state['soll_stunden_pro_tag'])
+        soll = hours_exact(soll_seconds)
         quote = state['individuelle_quote_prozent']
-        max_remote = soll * (quote / 100.0)
+        max_remote = hours_exact(soll_seconds * Fraction(quote) / 100)
 
         state['current_month_data']['soll_stunden_gesamt'] = soll
         state['current_month_data']['max_remote_stunden'] = max_remote
@@ -257,9 +256,10 @@ class StateService:
 
     def initialisiere_monat(self, state, monat_name: str, should_save: bool = True):
         monat_nummer = Config.MONATS_NUMMERN[monat_name]
-        soll = berechne_soll_stunden_monat(state['aktuelles_jahr'], monat_nummer, state['soll_stunden_pro_tag'])
+        soll_seconds = soll_sekunden_monat(state['aktuelles_jahr'], monat_nummer, state['soll_stunden_pro_tag'])
+        soll = hours_exact(soll_seconds)
         quote = state['individuelle_quote_prozent']
-        max_remote = soll * (quote / 100.0)
+        max_remote = hours_exact(soll_seconds * Fraction(quote) / 100)
 
         state['aktueller_monat'] = monat_name
 

@@ -54,9 +54,12 @@ TEXTS = {
 }
 
 # messages of the time system (English and German statements), matched case-insensitively
-CLOCK_OUT_NOT_DELIMITED = ('clock-out cannot be delimited', 'gehen kann nicht abgegrenzt werden')
-NOT_AT_WORK = ('employee not at work', 'mitarbeiter nicht anwesend')
-AUTO_DELIMITED = ('pair automatically delimited', 'paar automatisch abgegrenzt')
+# The same patterns as the Android app (StatementCheck.kt), case-insensitive, any whitespace between the words.
+CLOCK_OUT_NOT_DELIMITED = re.compile(
+    r'clock-?out\s+cannot\s+be\s+delimited|gehen\s+(?:kann\s+)?nicht\s+abgegrenzt|gehen\s+nicht\s+abgrenzbar',
+    re.IGNORECASE)
+NOT_AT_WORK = re.compile(r'employee\s+not\s+at\s+work|mitarbeiter(?:in)?\s+nicht\s+anwesend', re.IGNORECASE)
+AUTO_DELIMITED = re.compile(r'pair\s+automatically\s+delimited|paar\s+automatisch\s+abgegrenzt', re.IGNORECASE)
 
 MAX_DAYS = 62
 MAX_MESSAGES = 200
@@ -149,9 +152,8 @@ def _sessions_by_day(sessions):
     return {d: sorted(v) for d, v in days.items()}
 
 
-def _matches(text, phrases):
-    low = text.lower()
-    return any(p in low for p in phrases)
+def _matches(text, pattern):
+    return isinstance(text, str) and pattern.search(text) is not None
 
 
 def check(day_info, sessions, messages, settings=None):

@@ -6,6 +6,7 @@ during the month (`aktuell`) and the balance at the end of the month (`gesamt`).
 months are not touched by this.
 """
 from config import Config
+from services.timeexact import exceeds, falls_below, hours_to_seconds
 
 MONTH_NAMES = list(Config.MONATS_NUMMERN)
 FIELDS = ('vorperiode', 'aktuell', 'gesamt')
@@ -26,16 +27,18 @@ OK, YELLOW_POS, RED_POS, YELLOW_NEG, RED_NEG = 'ok', 'yellow_pos', 'red_pos', 'y
 
 def status(balance):
     """Traffic light of a balance: ok, yellow_pos (above 35 h), red_pos (above 40 h), yellow_neg, red_neg
-    (None without a number)."""
+    (None without a number). Decided on the balance at statement resolution (2 decimals, like the statement shows
+    it): 40 h + 12 s shows 40.00 and is not above 40 h, 40 h + 18 s shows 40.01 and is."""
     if isinstance(balance, bool) or not isinstance(balance, (int, float)) or balance != balance:
         return None
-    if balance > LIMIT:
+    seconds = hours_to_seconds(balance)
+    if exceeds(seconds, hours_to_seconds(LIMIT)):
         return RED_POS
-    if balance > WARN_FROM:
+    if exceeds(seconds, hours_to_seconds(WARN_FROM)):
         return YELLOW_POS
-    if balance < -NEG_RED:
+    if falls_below(seconds, hours_to_seconds(-NEG_RED)):
         return RED_NEG
-    if balance < -NEG_YELLOW:
+    if falls_below(seconds, hours_to_seconds(-NEG_YELLOW)):
         return YELLOW_NEG
     return OK
 

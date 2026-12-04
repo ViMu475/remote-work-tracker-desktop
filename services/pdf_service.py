@@ -3,6 +3,7 @@ import re
 import json
 from datetime import datetime
 from config import Config
+from services.timeexact import hours_exact, statement_hours_to_seconds
 
 # Try to import pdfplumber for local parsing
 try:
@@ -333,7 +334,8 @@ class PDFService:
                     return
                 numbers = _DAY_NUMBER.findall(line[after:])
                 if numbers:
-                    info['hours'] = round((info['hours'] or 0.0) + _hours(*numbers[0]), 2)
+                    total = statement_hours_to_seconds(info['hours'] or 0) + statement_hours_to_seconds(_hours(*numbers[0]))
+                    info['hours'] = hours_exact(total)          # 2 decimals each, added exactly
 
             for line in lines:
                 if _MESSAGES_HEADER.match(line):

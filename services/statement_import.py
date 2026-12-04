@@ -24,6 +24,7 @@ from services.calculation import (
     parse_hhmm,
 )
 from services.final_report import normalize_history
+from services.timeexact import SECONDS_PER_HOUR, hours, hours_exact, hours_to_seconds
 from services.flex_service import record_flex
 from services.flex_monitor import statement_order
 from services import statement_check
@@ -66,17 +67,17 @@ def clean_flex_balance(raw):
         out['key_date'] = key_date
     carried = raw.get('carried')
     if isinstance(carried, (int, float)) and not isinstance(carried, bool) and abs(carried) < 10000:
-        out['carried'] = round(float(carried), 2)
+        out['carried'] = hours_exact(hours_to_seconds(carried))      # a sum of whole seconds: not rounded to 2 decimals
     carried_until = _iso_date(raw.get('carried_until'))
     if carried_until:
         out['carried_until'] = carried_until
     credited = raw.get('credited')
     if isinstance(credited, dict):
         days = {}
-        for day, hours in list(credited.items())[:62]:
+        for day, value in list(credited.items())[:62]:
             day = _iso_date(day)
-            if day and isinstance(hours, (int, float)) and not isinstance(hours, bool) and -24 <= hours <= 24:
-                days[day] = round(float(hours), 2)
+            if day and isinstance(value, (int, float)) and not isinstance(value, bool) and -24 <= value <= 24:
+                days[day] = round(float(value), 2)
         if days:
             out['credited'] = days
     return out
@@ -118,8 +119,14 @@ def _group_by_day(sessions):
 
 def _day_net_hours(day_sessions):
     """Net hours per session of one day, with the break the time system deducts (as in the single import)."""
+    pauses, seconds = _day_net_seconds(day_sessions)
+    return pauses, [hours_exact(n) for n in seconds]
+
+
+def _day_net_seconds(day_sessions):
+    """Like _day_net_hours, with the net time per session in exact seconds."""
     pauses = assign_statement_breaks([(s['start_time'], s['end_time']) for s in day_sessions])
-    return pauses, [calculate_net_hours(s['start_time'], s['end_time'], p)['net']
+    return pauses, [calculate_net_hours(s['start_time'], s['end_time'], p)['net_seconds']
                     for s, p in zip(day_sessions, pauses)]
 
 
@@ -168,24 +175,24 @@ def review_sessions(year, month, sessions, today=None):
                       'is_remote': bool(s.get('is_remote', True)), 'start_min': start_min, 'end_min': end_min})
 
     days = _group_by_day(valid)
-    remote_total = net_total = 0.0
+    remote_total = net_total = 0           # seconds, exact
     for date in sorted(days):
         ordered = sorted(days[date], key=lambda s: (s['start_min'], s['end_min']))
         if any(a['end_min'] > b['start_min'] for a, b in zip(ordered, ordered[1:])):
             errors.append(_issue('overlap', date=date))
             continue
-        pauses, nets = _day_net_hours(ordered)
+        pauses, nets = _day_net_seconds(ordered)
         day_net = sum(nets)
         net_total += day_net
         remote_total += sum(n for s, n in zip(ordered, nets) if s['is_remote'])
-        if day_net > MAX_NET_HOURS_PER_DAY:
-            warnings.append(_issue('long_day', date=date, detail=f'{day_net:.2f}'))
+        if day_net > MAX_NET_HOURS_PER_DAY * SECONDS_PER_HOUR:
+            warnings.append(_issue('long_day', date=date, detail=f'{hours(day_net):.2f}'))
         reason = is_working_day_valid(date, {}, allow_historical=True)
         if reason:
             warnings.append(_issue('non_working_day', date=date, detail=reason))
 
     summary = {'days': len(days), 'session_count': len(valid),
-               'net_hours': round(net_total, 2), 'remote_hours': round(remote_total, 2)}
+               'net_hours': hours(net_total), 'remote_hours': hours(remote_total)}
     return errors, warnings, summary
 
 

@@ -1,7 +1,13 @@
 from datetime import datetime
 import calendar
 import re
+from fractions import Fraction
+
 from config import Config
+from services.timeexact import (
+    SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE, clock_to_seconds, hours_exact, hours_to_seconds,
+    minutes_to_seconds,
+)
 
 _HHMM = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]')
 
@@ -122,37 +128,39 @@ def is_working_day_valid(datum_string: str, state: dict, allow_historical: bool 
     return None
 
 def calculate_net_hours(start_time: str, end_time: str, pause_minutes: float):
-    """Berechnet Netto-Arbeitszeit"""
+    """Berechnet Netto-Arbeitszeit (exakt in Sekunden; 'net'/'gross' sind Stunden ohne Rundung)"""
 
-    time_to_minutes = parse_hhmm
+    start_sec = clock_to_seconds(start_time) if isinstance(start_time, str) else None
+    end_sec = clock_to_seconds(end_time) if isinstance(end_time, str) else None
+    if start_sec is None or end_sec is None:
+        parse_hhmm(start_time if start_sec is None else end_time)      # raises the usual ValueError
+    pause_exact = Fraction(pause_minutes) * SECONDS_PER_MINUTE         # break in seconds, exact
 
-    start_min = time_to_minutes(start_time)
-    end_min = time_to_minutes(end_time)
+    if end_sec < start_sec:
+        end_sec += SECONDS_PER_DAY
+
+    gross_seconds = end_sec - start_sec
+    net_seconds = gross_seconds - minutes_to_seconds(pause_minutes)
     pause_hours = pause_minutes / 60
 
-    if end_min < start_min:
-        end_min += 24 * 60
-
-    gross_min = end_min - start_min
-    gross_hours = gross_min / 60
-    net_hours = gross_hours - pause_hours
-
     statutory_pause = 0
-    if gross_hours >= 9:
+    if gross_seconds >= 9 * SECONDS_PER_HOUR:
         statutory_pause = 0.75
-    elif gross_hours >= 6:
+    elif gross_seconds >= 6 * SECONDS_PER_HOUR:
         statutory_pause = 0.5
 
     pause_warning_de = None
     pause_warning_en = None
-    if statutory_pause > pause_hours:
+    if Fraction(statutory_pause) * SECONDS_PER_HOUR > pause_exact:
         de = lambda hours: f'{hours:.2f}'.replace('.', ',')          # German decimal comma
         pause_warning_de = f"WARNUNG (ArbZG): Pause ({de(pause_hours)}h) < gesetzl. Minimum ({de(statutory_pause)}h)!"
         pause_warning_en = f"WARNING (Working Hours Act): Break ({pause_hours:.2f}h) < legal minimum ({statutory_pause:.2f}h)!"
 
     return {
-        'gross': gross_hours,
-        'net': net_hours,
+        'gross': hours_exact(gross_seconds),
+        'net': hours_exact(net_seconds),
+        'gross_seconds': gross_seconds,
+        'net_seconds': net_seconds,
         'pause_warning_de': pause_warning_de,
         'pause_warning_en': pause_warning_en,
         'pause_warning': pause_warning_de
@@ -181,7 +189,9 @@ def statement_break_minutes(work_minutes: int, gap_minutes: int = 0, longest_blo
 def assign_statement_breaks(sessions):
     """Break minutes per session for the sessions of one day, in the order given.
 
-    `sessions` is a list of (start 'HH:MM', end 'HH:MM'). The deduction of the day goes to the longest session.
+    `sessions` is a list of (start 'HH:MM', end 'HH:MM'). The deduction of the day goes to the longest session
+    (the first one on ties); a session never carries more than its own length, the rest moves on to the next
+    longest one (same order as TrackerCalculations.assignStatementBreaks of the Android app).
     """
     to_min = parse_hhmm
 
@@ -196,8 +206,16 @@ def assign_statement_breaks(sessions):
     gaps = sum(max(0, ordered[i + 1][0] - ordered[i][1]) for i in range(len(ordered) - 1))
     longest_block = max(e - s for s, e in spans)
     deduction = statement_break_minutes(work, gaps, longest_block)
-    longest = max(range(len(spans)), key=lambda i: (spans[i][1] - spans[i][0], -i))
-    return [float(deduction) if i == longest else 0.0 for i in range(len(spans))]
+    lengths = [e - s for s, e in spans]
+    result = [0.0] * len(spans)
+    remaining = deduction
+    for i in sorted(range(len(spans)), key=lambda i: (-lengths[i], i)):
+        if remaining <= 0:
+            break
+        part = min(remaining, lengths[i])
+        result[i] = float(part)
+        remaining -= part
+    return result
 
 
 # Company-specific special days (no public holidays, but the time statement credits them):
@@ -205,9 +223,10 @@ def assign_statement_breaks(sessions):
 SPECIAL_DAY_FACTOR = {(12, 24): 0.0, (12, 31): 0.5}
 
 
-def berechne_soll_stunden_monat(jahr: int, monat: int, soll_stunden_pro_tag: float) -> float:
-    """Berechnet Soll-Arbeitsstunden für einen Monat (Wochenenden, Feiertage und Sondertage berücksichtigt)"""
-    arbeitsstunden = 0.0
+def soll_sekunden_monat(jahr: int, monat: int, soll_stunden_pro_tag: float) -> int:
+    """Soll-Arbeitszeit eines Monats in Sekunden (exakt)."""
+    per_day = hours_to_seconds(soll_stunden_pro_tag)
+    seconds = 0
     letzter_tag = calendar.monthrange(jahr, monat)[1]
 
     for tag in range(1, letzter_tag + 1):
@@ -216,6 +235,11 @@ def berechne_soll_stunden_monat(jahr: int, monat: int, soll_stunden_pro_tag: flo
         wochentag = date.weekday()
 
         if 0 <= wochentag <= 4 and datum_string not in Config.BAYERN_FEIERTAGE:
-            arbeitsstunden += soll_stunden_pro_tag * SPECIAL_DAY_FACTOR.get((monat, tag), 1.0)
+            seconds += round(per_day * Fraction(SPECIAL_DAY_FACTOR.get((monat, tag), 1.0)))
 
-    return arbeitsstunden
+    return seconds
+
+
+def berechne_soll_stunden_monat(jahr: int, monat: int, soll_stunden_pro_tag: float) -> float:
+    """Berechnet Soll-Arbeitsstunden für einen Monat (Wochenenden, Feiertage und Sondertage berücksichtigt)"""
+    return hours_exact(soll_sekunden_monat(jahr, monat, soll_stunden_pro_tag))

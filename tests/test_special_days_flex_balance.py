@@ -84,7 +84,7 @@ class TestStaleTargetIsRecalculated:
         self._write_stale(st)
         data = client.get('/api/state').get_json()
         assert data['current_month_data']['soll_stunden_gesamt'] == 156.0
-        assert data['current_month_data']['max_remote_stunden'] == 156.0 * 0.4
+        assert data['current_month_data']['max_remote_stunden'] == 62.4          # exactly 40 % of 156 h (the float product was 62.400000000000006)
 
     def test_closed_months_in_the_history_keep_their_snapshot(self, client, sample_state):
         st = copy.deepcopy(sample_state)

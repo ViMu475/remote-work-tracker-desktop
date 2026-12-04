@@ -20,14 +20,17 @@ numbers, so they can be tested here without a browser.
 """
 import calendar as _calendar
 from datetime import date, timedelta
+from fractions import Fraction
 
 from config import Config
 from services import flex_service, statement_check
-from services.flex_analysis import target_hours
+from services.flex_analysis import target_hours, target_seconds
+from services.timeexact import (
+    TOLERANCE, at_statement_resolution, entry_net_seconds, entry_remote_seconds, hours, hours_to_seconds, ratio, rounded,
+)
 
 REMOTE_WARN_HOURS = 10.0        # less remote room than this: yellow (same rule as the progress bar of the page)
 TREND_MONTHS = 4                # month-end points shown before the statement
-EPS = 0.005
 
 
 def _iso(value):
@@ -77,10 +80,10 @@ def entry_location(entry):
     loc = entry.get('location')
     if loc in ('remote', 'office', 'mixed'):
         return loc
-    remote, total = _num(entry.get('remoteStundenHeute')), _num(entry.get('totalStundenHeute'))
-    if remote <= EPS:
-        return 'office' if total > EPS else 'remote'
-    return 'remote' if abs(remote - total) <= EPS else 'mixed'
+    remote, total = entry_remote_seconds(entry, allow_str=True), entry_net_seconds(entry, allow_str=True)
+    if remote <= TOLERANCE:
+        return 'office' if total > TOLERANCE else 'remote'
+    return 'remote' if abs(remote - total) <= TOLERANCE else 'mixed'
 
 
 def day_location(entries):
@@ -141,27 +144,30 @@ def month_weeks(state, year, month):
         day = date(year, month, n)
         week = day.isocalendar()[1]
         if week not in weeks:
-            weeks[week] = {'week': week, 'remote': 0.0, 'office': 0.0, 'total': 0.0}
+            weeks[week] = {'week': week, 'remote': 0, 'office': 0, 'total': 0}      # seconds, exact
             order.append(week)
         for e in by_day.get(day, []):
-            total, remote = _num(e.get('totalStundenHeute')), _num(e.get('remoteStundenHeute'))
+            total, remote = entry_net_seconds(e, allow_str=True), entry_remote_seconds(e, allow_str=True)
             weeks[week]['remote'] += remote
-            weeks[week]['office'] += max(0.0, total - remote)
+            weeks[week]['office'] += max(0, total - remote)
             weeks[week]['total'] += total
-    return [{k: (round(v, 2) if isinstance(v, float) else v) for k, v in weeks[w].items()} for w in order]
+    return [{'week': w, 'remote': hours(weeks[w]['remote']), 'office': hours(weeks[w]['office']),
+             'total': hours(weeks[w]['total'])} for w in order]
 
 
 def quota(month_data, quote):
     """The remote quota of the viewed month against the user's own quota."""
     data = month_data if isinstance(month_data, dict) else {}
-    target = _num(data.get('soll_stunden_gesamt'))
-    remote = _num(data.get('ist_remote_stunden_laufend'))
+    target = hours_to_seconds(_num(data.get('soll_stunden_gesamt')))           # seconds, exact
+    remote = hours_to_seconds(_num(data.get('ist_remote_stunden_laufend')))
     quote = _num(data.get('individuelle_quote', quote)) or _num(quote)
-    max_remote = _num(data.get('max_remote_stunden')) or target * quote / 100.0
+    max_remote = hours_to_seconds(_num(data.get('max_remote_stunden'))) or hours_to_seconds(ratio(target * Fraction(quote), 100 * 3600))
     room = max_remote - remote
-    status = 'err' if room < -EPS else ('warn' if room < REMOTE_WARN_HOURS else 'ok')
-    return {'used_pct': round(remote / target * 100.0, 2) if target > 0 else 0.0, 'quota': round(quote, 2),
-            'remote': round(remote, 2), 'max_remote': round(max_remote, 2), 'room': round(room, 2), 'status': status}
+    # the traffic light is decided on the shown values (2 decimals, like final_report.is_over_quota)
+    shown_room = at_statement_resolution(max_remote) - at_statement_resolution(remote)
+    status = 'err' if shown_room < 0 else ('warn' if shown_room < REMOTE_WARN_HOURS * 3600 else 'ok')
+    return {'used_pct': rounded(ratio(remote, target) * 100) if target > 0 else 0.0, 'quota': round(quote, 2),
+            'remote': hours(remote), 'max_remote': hours(max_remote), 'room': hours(room), 'status': status}
 
 
 def month_hours(state, year, month, today=None):
@@ -169,14 +175,14 @@ def month_hours(state, year, month, today=None):
     per_day = _num(state.get('soll_stunden_pro_tag')) or 8.0
     last = date(year, month, _calendar.monthrange(year, month)[1])
     first = date(year, month, 1)
-    target_month = sum(target_hours(first + timedelta(days=i), per_day) for i in range((last - first).days + 1))
+    target_month = sum(target_seconds(first + timedelta(days=i), per_day) for i in range((last - first).days + 1))
     until = min(last, today)
-    target_to_date = sum(target_hours(first + timedelta(days=i), per_day) for i in range((until - first).days + 1)) \
-        if until >= first else 0.0
-    actual = sum(_num(e.get('totalStundenHeute'))
+    target_to_date = sum(target_seconds(first + timedelta(days=i), per_day) for i in range((until - first).days + 1)) \
+        if until >= first else 0
+    actual = sum(entry_net_seconds(e, allow_str=True)
                  for day, items in records_by_day(state).items() if (day.year, day.month) == (year, month)
                  for e in items)
-    return {'actual': round(actual, 2), 'target_month': round(target_month, 2), 'target_to_date': round(target_to_date, 2)}
+    return {'actual': hours(actual), 'target_month': hours(target_month), 'target_to_date': hours(target_to_date)}
 
 
 def _month_end(year, month):
@@ -195,20 +201,31 @@ def flex_trend(state, monitor=None):
     points = [{'date': _month_end(e['jahr'], e['monat']).isoformat(), 'value': round(e['gesamt'], 2)}
               for e in series if counted_until and _month_end(e['jahr'], e['monat']) < counted_until
               and (e['jahr'], e['monat']) != (stmt.get('year'), stmt.get('month'))][-TREND_MONTHS:]
-    current = _num(monitor.get('current'))
+    # in seconds: the exact values of the monitor when it has them (older ones: its rounded hours)
+    exact = monitor.get('exact_seconds') if isinstance(monitor.get('exact_seconds'), dict) else {}
+    exact_changes = exact.get('changes') if isinstance(exact.get('changes'), dict) else {}
+    current = _exact_seconds(exact.get('current'), monitor.get('current'))
     after = sorted((c for c in monitor.get('changes') or [] if c.get('kind') == 'after'), key=lambda c: c['datum'])
-    value = current - sum(_num(c.get('delta')) for c in after) - _num(monitor.get('flex_days_taken'))
+    deltas = [_exact_seconds(exact_changes.get(c['datum']), c.get('delta')) for c in after]
+    value = current - sum(deltas) - _exact_seconds(exact.get('flex_days_taken'), monitor.get('flex_days_taken'))
     if counted_until:
-        points.append({'date': counted_until.isoformat(), 'value': round(value, 2)})
-    for c in after:
-        value += _num(c.get('delta'))
-        points.append({'date': c['datum'], 'value': round(value, 2)})
+        points.append({'date': counted_until.isoformat(), 'value': hours(value)})
+    for c, delta in zip(after, deltas):
+        value += delta
+        points.append({'date': c['datum'], 'value': hours(value)})
     today = monitor.get('today') or date.today().isoformat()
     if not points or points[-1]['date'] < today:
-        points.append({'date': today, 'value': round(current, 2)})
+        points.append({'date': today, 'value': hours(current)})
     else:
-        points[-1]['value'] = round(current, 2)
+        points[-1]['value'] = hours(current)
     return points
+
+
+def _exact_seconds(exact, rounded_hours):
+    """The exact seconds of the monitor when it has them (an int), else its rounded hours in seconds."""
+    if isinstance(exact, int) and not isinstance(exact, bool):
+        return exact
+    return hours_to_seconds(_num(rounded_hours))
 
 
 def open_days(state):

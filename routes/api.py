@@ -12,6 +12,7 @@ import tempfile
 from datetime import datetime, timezone
 from werkzeug.utils import secure_filename
 from services.state_service import StateService
+from services import timeexact
 from services.calculation import (
     assign_statement_breaks,
     calculate_net_hours, 
@@ -798,14 +799,19 @@ def switch_month():
         summary = update_quarter_summary(state['monatliche_historie'], abgeschlossenes_quartal)
 
         if summary:
+            # Over when the remote time of the quarter is above the sum of the months' own limits. Both sums are
+            # exact (whole seconds); the decision compares them at statement resolution, 2 decimals (like
+            # final_report.is_over_quota / rate): up to 17 s above the limit shows the limit and is kept. A quota
+            # changed inside the quarter counts with the limit of each month. The adjustment starts from the
+            # current quota.
             quartal_historie = summary['months']
-            gesamt_soll = summary['gesamt_soll']
-            gesamt_ist_remote = summary['gesamt_ist_remote']
+            gesamt_ist_remote = sum(timeexact.hours_to_seconds(_safe_number(m.get('ist_remote_stunden_laufend'), 0.0))
+                                    for m in quartal_historie)
+            gesamt_max_remote = sum(timeexact.hours_to_seconds(_safe_number(m.get('max_remote_stunden'), 0.0))
+                                    for m in quartal_historie)
+            aktuelle_quote = _safe_number(state.get('individuelle_quote_prozent'), Config.BASIS_QUOTE_PROZENT)
 
-            aktuelle_quote = _safe_number(quartal_historie[0].get('individuelle_quote'), state['individuelle_quote_prozent'])
-            gesamt_max_remote = gesamt_soll * (aktuelle_quote / 100.0)
-
-            if gesamt_ist_remote > gesamt_max_remote:
+            if timeexact.exceeds(gesamt_ist_remote, gesamt_max_remote):
                 neue_quote = max(aktuelle_quote - Config.QUOTEN_ANPASSUNG_PROZENT, Config.MIN_INDIVIDUELLE_QUOTE_PROZENT)
                 quartal_msg = f"KRITISCH: Quote überschritten. Neue Quote: {neue_quote:.0f}%"
             else:
@@ -941,7 +947,9 @@ def export_daily_csv():
     for r in records:
         writer.writerow([
             r.get('datum', ''), r.get('startTime', ''), r.get('endTime', ''), r.get('pauseMinutes', 0),
-            r.get('remoteStundenHeute', 0.0), r.get('totalStundenHeute', 0.0),
+            # hours rounded to 2 decimals for the reader, decided on the exact seconds (services/timeexact.py)
+            timeexact.hours(timeexact.entry_remote_seconds(r, allow_str=True)),
+            timeexact.hours(timeexact.entry_net_seconds(r, allow_str=True)),
             '' if r.get('source') == 'pdf_import' else r.get('pauseWarning', '')
         ])
     csv_bytes = output.getvalue().encode('utf-8-sig')
