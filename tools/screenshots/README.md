@@ -6,7 +6,7 @@ Monday 25.11.2030. Never point these tools at a real state file; the images stay
 
 1. Demo state, built through the app's own API:
    `venv/bin/python tools/screenshots/make_demo.py /tmp/demo/demo.json`
-2. Fictional SAP statement for the import screenshot:
+2. Fictional time statement for the import screenshot:
    `venv/bin/python tools/screenshots/make_statement.py /tmp/demo/TimeStatement_20301101_20301122.pdf`
 3. Screenshots (needs a Python with Playwright and its Firefox; the app runs with the frozen clock, `serve_demo.py`).
    The last argument is the language: `en` for the README of this repository, `de` for German material.
