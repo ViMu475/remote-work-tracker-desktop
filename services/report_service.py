@@ -103,8 +103,8 @@ class ReportService:
                 line = tx['line'].format(date=_date(r['datum'], language), start=r['startTime'], end=r['endTime'],
                                          pause=_pause(r['pauseMinutes'], language),
                                          # 2 decimals decided on the exact seconds (services/timeexact.py)
-                                         remote=_number(float(hours(entry_remote_seconds(r))), language),
-                                         total=_number(float(hours(entry_net_seconds(r))), language))
+                                         remote=_number(float(hours(entry_remote_seconds(r, allow_str=True))), language),
+                                         total=_number(float(hours(entry_net_seconds(r, allow_str=True))), language))
                 c.drawString(2*cm, y, line[:120])
                 y -= 0.5*cm
                 if y < 2*cm:

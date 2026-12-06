@@ -12,6 +12,7 @@ whose hours were stored rounded the exact time follows from the entry's start, e
 `entry_net_seconds`).
 """
 import math
+import re
 from fractions import Fraction
 
 SECONDS_PER_MINUTE = 60
@@ -147,13 +148,17 @@ def _finite_float(value):
     return number
 
 
+_DECIMAL = re.compile(r'[0-9]*[.,]?[0-9]+')
+
+
 def _number_text(text):
     """float of a decimal number typed by hand ('45', '45.5', '45,5', ASCII only); None for anything else."""
     text = text.strip()
-    if not text.isascii():                       # float() would also read other digits ('٤٥')
+    # the rule of the form (static/js/app.js) and of Android: digits with at most one '.' or ',' ('45', '45,5', '.5');
+    # float() alone would also read '1e1', '1_0', '+5', 'inf' or other digits ('٤٥')
+    if not _DECIMAL.fullmatch(text):
         return None
-    if text.count(',') == 1 and '.' not in text:
-        text = text.replace(',', '.')
+    text = text.replace(',', '.')
     try:
         number = float(text)
     except (ValueError, OverflowError):

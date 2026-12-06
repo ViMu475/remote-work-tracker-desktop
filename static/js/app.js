@@ -94,6 +94,7 @@ const translations = {
         confirm_delete: 'Wirklich löschen?',
         confirm_month_switch: 'Monat wirklich abschließen?',
         fill_required: 'Bitte alle Pflichtfelder ausfüllen',
+        invalid_remote: 'Ungültige Remote-Stundenangabe',
         export_label: 'Export:',
         pdf_import: 'PDF Import',
         pdf_import_desc: 'Laden Sie eine PDF-Datei mit Zeitstempeln hoch. Die Arbeitszeiten werden automatisch extrahiert und zur Tageshistorie hinzugefügt.',
@@ -318,6 +319,7 @@ const translations = {
         confirm_delete: 'Really delete?',
         confirm_month_switch: 'Really close month?',
         fill_required: 'Please fill all required fields',
+        invalid_remote: 'Invalid remote hours',
         export_label: 'Export:',
         pdf_import: 'PDF Import',
         pdf_import_desc: 'Upload a PDF file with timestamps. Work hours will be extracted automatically and added to the daily history.',
@@ -983,8 +985,10 @@ function onLocationChange() {
 }
 
 // Remote hours for the form: decimal when they are whole hundredths ('4,25'), else 'H:MM:SS' so no second is lost.
+// Hours that are no whole number of seconds (typed earlier as '4,123456') stay as stored, so saving unchanged keeps them.
 function hoursInputText(h) {
-    const seconds = hoursToSeconds(h);
+    const exact = Number(h) * 3600, seconds = hoursToSeconds(h);
+    if (!Number.isFinite(exact) || Math.abs(exact - Math.round(exact)) > 1e-6) return String(h);
     return seconds % 36 === 0 ? centiText(seconds / 36) : durationText(seconds);
 }
 
@@ -1021,6 +1025,10 @@ async function handleProtokoll() {
 
     if (!data.datum || !data.start || !data.end) {
         showMessage(t('fill_required'), 'error');
+        return;
+    }
+    if (data.remote !== '' && hoursInputSeconds(data.remote) === null) {     // same rule as the server
+        showMessage(t('invalid_remote'), 'error');
         return;
     }
 
@@ -2598,7 +2606,7 @@ function recentEntriesHtml(records, calendarDays) {
     const target = {};
     (calendarDays || []).forEach(d => { target[d.date] = d.target; });
     const dayNet = {};
-    records.forEach(r => { dayNet[r.datum] = (dayNet[r.datum] || 0) + (Number(r.totalStundenHeute) || 0); });
+    records.forEach(r => { dayNet[r.datum] = (dayNet[r.datum] || 0) + entryNetSeconds(r) / 3600; });   // as the IZ
     const findingsByDay = {};
     allFindings().filter(f => !f.acknowledged).forEach(f => { (findingsByDay[f.date] = findingsByDay[f.date] || []).push(f); });
     const rows = records.slice().sort((a, b) => b.datum.localeCompare(a.datum) || compareStart(a, b)).slice(0, 5);
