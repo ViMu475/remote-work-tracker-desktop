@@ -41,7 +41,7 @@ def test_about_dialog_shows_version_author_license_and_links(client):
     dialog = html[html.index('<dialog id="about-modal"'):]
     dialog = dialog[:dialog.index('</dialog>')]
     assert 'Remote Work Tracker' in dialog
-    assert f'>{Config.VERSION}<' in dialog and Config.VERSION == '1.3.1'
+    assert f'>{Config.VERSION}<' in dialog and Config.VERSION == '1.3.2'
     assert '>ViMu475<' in dialog and '>MIT<' in dialog
     assert f'href="{GITHUB}"' in dialog and f'href="{PRIVACY}"' in dialog and f'href="mailto:{CONTACT}"' in dialog
     assert 'src="/static/img/qr-github.svg"' in dialog

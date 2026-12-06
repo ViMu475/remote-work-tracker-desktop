@@ -315,19 +315,19 @@
             </div>
             <div>
                 <label for="input-start" class="field-label" data-i18n="start">Start</label>
-                <input type="time" id="input-start" value="08:00" class="field mt-1">
+                <input type="time" id="input-start" value="08:00" step="1" class="field mt-1">
             </div>
             <div>
                 <label for="input-end" class="field-label" data-i18n="end">Ende</label>
-                <input type="time" id="input-end" value="16:30" class="field mt-1">
+                <input type="time" id="input-end" value="16:30" step="1" class="field mt-1">
             </div>
             <div>
-                <label for="input-pause" class="field-label" data-i18n="pause_min">Pause (min)</label>
-                <input type="number" id="input-pause" value="30" class="field mt-1">
+                <label for="input-pause" class="field-label" data-i18n="pause_min">Pause (min / MM:SS)</label>
+                <input type="text" id="input-pause" value="30" autocomplete="off" spellcheck="false" placeholder="z. B. 30 oder 45:30" data-i18n-placeholder="pause_placeholder" class="field mt-1">
             </div>
             <div id="remote-hours-field" class="hidden">
-                <label for="input-remote" class="field-label" data-i18n="remote_h">Davon remote (h)</label>
-                <input type="number" id="input-remote" step="0.25" min="0" value="" class="field mt-1">
+                <label for="input-remote" class="field-label" data-i18n="remote_h">Davon remote (h / H:MM:SS)</label>
+                <input type="text" id="input-remote" value="" autocomplete="off" spellcheck="false" placeholder="z. B. 4,25 oder 4:15:18" data-i18n-placeholder="remote_hours_placeholder" class="field mt-1">
             </div>
         </div>
         <p id="edit-mode-hint" class="mb-2 text-sm edit-hint hidden" data-i18n="edit_mode_active">Bearbeitungsmodus aktiv</p>

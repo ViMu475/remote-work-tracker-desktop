@@ -1,7 +1,7 @@
 """Exact durations: every sum and balance is computed in whole seconds, hours only appear at the output.
 
-Times are entered as 'HH:MM' and the statements give hours with 2 decimals, so every duration of the app is a whole
-number of seconds (a minute is 60 s, 0.01 h is 36 s). Hours as floats are not exact (7:50 = 7.8333... h), and
+Times are entered as 'HH:MM' or 'HH:MM:SS' and the statements give hours with 2 decimals, so every duration of the
+app is a whole number of seconds (a minute is 60 s, 0.01 h is 36 s). Hours as floats are not exact (7:50 = 7.8333... h), and
 rounding them to 2 decimals before adding up loses up to 18 s per value, which adds up over days and months.
 So the services convert to seconds (int), add and subtract exactly, and round only the numbers they hand out
 (`hours()`, half away from zero, decided on the exact value).
@@ -103,20 +103,130 @@ def rounded(value, digits=2):
     return _round_half_away(Fraction(value) * scale) / scale
 
 
+def _two_digits(text):
+    """int of exactly two ASCII digits, None otherwise."""
+    return int(text) if len(text) == 2 and text.isascii() and text.isdigit() else None
+
+
 def clock_to_seconds(value):
-    """Seconds since midnight of a strict 'HH:MM'; None when it is not one."""
-    if not isinstance(value, str) or len(value) != 5 or value[2] != ':':
+    """Seconds since midnight of a strict 'HH:MM' or 'HH:MM:SS' (ASCII digits, 00-23 / 00-59 / 00-59);
+    None when it is not one ('24:00', '8:00', '12:00:' and non-ASCII digits are not)."""
+    if not isinstance(value, str) or len(value) not in (5, 8):
         return None
-    hh, mm = value[:2], value[3:]
-    if not (hh.isascii() and hh.isdigit() and mm.isascii() and mm.isdigit()):
+    parts = value.split(':')
+    if len(parts) != len(value) // 3 + 1:
         return None
-    if int(hh) > 23 or int(mm) > 59:
+    numbers = [_two_digits(p) for p in parts]
+    if None in numbers or numbers[0] > 23 or any(n > 59 for n in numbers[1:]):
         return None
-    return int(hh) * SECONDS_PER_HOUR + int(mm) * SECONDS_PER_MINUTE
+    hh, mm, ss = (numbers + [0])[:3]
+    return hh * SECONDS_PER_HOUR + mm * SECONDS_PER_MINUTE + ss
+
+
+def clock_text(seconds):
+    """The stored form of a time of day: 'HH:MM' without seconds (as before), 'HH:MM:SS' with them."""
+    seconds = int(seconds) % SECONDS_PER_DAY
+    hh, rest = divmod(seconds, SECONDS_PER_HOUR)
+    mm, ss = divmod(rest, SECONDS_PER_MINUTE)
+    return f'{hh:02d}:{mm:02d}' + (f':{ss:02d}' if ss else '')
+
+
+def canonical_clock(value):
+    """A valid time of day in its stored form ('08:05:00' -> '08:05', '08:06:17' unchanged); None if invalid."""
+    seconds = clock_to_seconds(value)
+    return None if seconds is None else clock_text(seconds)
+
+
+def _finite_float(value):
+    try:
+        number = float(value)
+    except OverflowError:
+        raise ValueError('number too large')
+    if not math.isfinite(number):
+        raise ValueError('not finite')
+    return number
+
+
+def _number_text(text):
+    """float of a decimal number typed by hand ('45', '45.5', '45,5', ASCII only); None for anything else."""
+    text = text.strip()
+    if not text.isascii():                       # float() would also read other digits ('٤٥')
+        return None
+    if text.count(',') == 1 and '.' not in text:
+        text = text.replace(',', '.')
+    try:
+        number = float(text)
+    except (ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _duration_parts(text, lead_digits):
+    """The numbers of a duration 'A:BB' or 'A:BB:CC' (ASCII digits, BB/CC 00-59) as a list, None otherwise.
+    `lead_digits`: the most digits of A for 2 and for 3 parts, e.g. {2: 3, 3: 2}."""
+    text = text.strip()
+    parts = text.split(':')
+    if len(parts) not in lead_digits or not all(p.isascii() and p.isdigit() for p in parts):
+        return None
+    if not 1 <= len(parts[0]) <= lead_digits[len(parts)] or any(len(p) != 2 or int(p) > 59 for p in parts[1:]):
+        return None
+    return [int(p) for p in parts]
+
+
+def parse_break_minutes(value):
+    """Break in minutes from the form: a number of minutes ('45', '45,5', 45.5) or 'MM:SS' ('45:30') or 'H:MM:SS'
+    ('1:00:30'). Returns minutes as float (seconds / 60, the stored `pauseMinutes`); ValueError otherwise."""
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f'invalid break: {value!r}')
+    if isinstance(value, (int, float)):
+        return _finite_float(value)
+    if not isinstance(value, str):
+        raise ValueError(f'invalid break: {value!r}')
+    if ':' in value:
+        parts = _duration_parts(value, {2: 3, 3: 2})          # 'MMM:SS' (90:00), 'HH:MM:SS'
+        if parts is None:
+            raise ValueError(f'invalid break: {value!r}')
+        if len(parts) == 2:
+            seconds = parts[0] * SECONDS_PER_MINUTE + parts[1]
+        else:
+            seconds = parts[0] * SECONDS_PER_HOUR + parts[1] * SECONDS_PER_MINUTE + parts[2]
+        return float(Fraction(seconds, SECONDS_PER_MINUTE))
+    number = _number_text(value)
+    if number is None:
+        raise ValueError(f'invalid break: {value!r}')
+    return number
+
+
+def parse_hours_input(value):
+    """Hours from the form: decimal hours ('4,25', '4.25', 4.25) or 'H:MM' / 'H:MM:SS' ('4:15:18').
+    Returns hours as float, not rounded (seconds / 3600, so no second is lost); ValueError otherwise."""
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f'invalid hours: {value!r}')
+    if isinstance(value, (int, float)):
+        return _finite_float(value)
+    if not isinstance(value, str):
+        raise ValueError(f'invalid hours: {value!r}')
+    if ':' in value:
+        parts = _duration_parts(value, {2: 2, 3: 2})          # 'HH:MM', 'HH:MM:SS'
+        if parts is None:
+            raise ValueError(f'invalid hours: {value!r}')
+        seconds = parts[0] * SECONDS_PER_HOUR + parts[1] * SECONDS_PER_MINUTE + (parts[2] if len(parts) == 3 else 0)
+        return hours_exact(seconds)
+    number = _number_text(value)
+    if number is None:
+        raise ValueError(f'invalid hours: {value!r}')
+    return number
+
+
+def duration_text(seconds):
+    """'h:mm:ss' of a duration in whole seconds (negative with '-')."""
+    sign = '-' if seconds < 0 else ''
+    seconds = abs(int(seconds))
+    return f'{sign}{seconds // SECONDS_PER_HOUR}:{seconds % SECONDS_PER_HOUR // 60:02d}:{seconds % 60:02d}'
 
 
 def span_seconds(start, end):
-    """Seconds from `start` to `end` ('HH:MM'); an end before the start is on the next day. None if invalid."""
+    """Seconds from `start` to `end` ('HH:MM' or 'HH:MM:SS'); an end before the start is on the next day. None if invalid."""
     s, e = clock_to_seconds(start), clock_to_seconds(end)
     if s is None or e is None:
         return None

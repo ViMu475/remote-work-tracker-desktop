@@ -18,6 +18,7 @@ from services.calculation import (
     calculate_net_hours, 
     check_time_overlap, 
     is_working_day_valid,
+    parse_hhmm,
     get_quartal_for_month
 )
 from services.pdf_service import PDFService
@@ -126,7 +127,8 @@ def _remote_hours(data, total):
         if remote_raw in ('', None):
             return None, None, 'Remote-Stunden fehlen (gemischter Tag)'
     try:
-        remote = _finite_number(remote_raw) if remote_raw not in ('', None) else total
+        # decimal hours ('4,25') or 'H:MM[:SS]' ('4:15:18'), kept unrounded so no second is lost
+        remote = timeexact.parse_hours_input(remote_raw) if remote_raw not in ('', None) else total
         if remote < 0:
             raise ValueError('negative remote hours')
     except ValueError:
@@ -134,6 +136,12 @@ def _remote_hours(data, total):
     if remote > total:
         return None, None, f'Remote-Stunden ({de_num(remote)}h) > Netto ({de_num(total)}h)'
     return remote, location_for(remote, total), None
+
+def _entry_clock(value):
+    """A start/end time of the form in its stored form ('08:05:00' -> '08:05'); anything invalid unchanged,
+    so the checks below reject it with their usual message."""
+    return timeexact.canonical_clock(value) or value
+
 
 @api.route('/state', methods=['GET'])
 def get_state():
@@ -154,8 +162,10 @@ def protokoll():
     if not datum or not start or not end:
         return jsonify({'success': False, 'message': 'Fehlende Pflichtfelder'}), 400
 
+    # times with or without seconds, stored as 'HH:MM' when the seconds are 0 (older data stays as it is)
+    start, end = _entry_clock(start), _entry_clock(end)
     try:
-        pause = _finite_number(data.get('pause') if data.get('pause') is not None else 0)
+        pause = timeexact.parse_break_minutes(data.get('pause') if data.get('pause') is not None else 0)
         if pause < 0:
             raise ValueError('negative break')
     except ValueError:
@@ -339,6 +349,11 @@ def import_pdf_sessions():
             validation_error = is_working_day_valid(datum, state, allow_historical=True)
             if validation_error:
                 errors.append(f"{datum}: {validation_error}")
+                continue
+            try:                                   # the statement books whole minutes: 'HH:MM' only
+                parse_hhmm(start), parse_hhmm(end)
+            except ValueError:
+                errors.append(f"{datum}: Ungültiges Zeitformat")
                 continue
 
             day_list = state['daily_records'].get(datum, [])
@@ -602,8 +617,10 @@ def update_record(entry_id):
     if not datum or not start or not end:
         return jsonify({'success': False, 'message': 'Fehlende Pflichtfelder'}), 400
 
+    # times with or without seconds, stored as 'HH:MM' when the seconds are 0 (older data stays as it is)
+    start, end = _entry_clock(start), _entry_clock(end)
     try:
-        pause = _finite_number(data.get('pause') if data.get('pause') is not None else 0)
+        pause = timeexact.parse_break_minutes(data.get('pause') if data.get('pause') is not None else 0)
         if pause < 0:
             raise ValueError('negative break')
     except ValueError:

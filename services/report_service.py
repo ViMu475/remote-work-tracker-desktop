@@ -1,6 +1,7 @@
 import io
 
 from config import Config
+from services.timeexact import entry_net_seconds, entry_remote_seconds, hours, minutes_to_seconds
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas as pdf_canvas
@@ -34,6 +35,14 @@ def _de_date(iso):
 
 def _number(value, language, digits=2):
     return _de(value, digits) if language == 'de' else f'{value:.{digits}f}'
+
+
+def _pause(minutes, language):
+    """The break as entered: whole minutes '45', with seconds 'M:SS' ('45:30')."""
+    seconds = minutes_to_seconds(float(minutes))
+    if seconds % 60 == 0:
+        return _number(float(minutes), language, 0)
+    return f'{seconds // 60}:{seconds % 60:02d}'
 
 
 def _date(iso, language):
@@ -92,9 +101,10 @@ class ReportService:
             c.setFont("Helvetica", 9)
             for r in day_records:
                 line = tx['line'].format(date=_date(r['datum'], language), start=r['startTime'], end=r['endTime'],
-                                         pause=_number(float(r['pauseMinutes']), language, 0),
-                                         remote=_number(r['remoteStundenHeute'], language),
-                                         total=_number(r['totalStundenHeute'], language))
+                                         pause=_pause(r['pauseMinutes'], language),
+                                         # 2 decimals decided on the exact seconds (services/timeexact.py)
+                                         remote=_number(float(hours(entry_remote_seconds(r))), language),
+                                         total=_number(float(hours(entry_net_seconds(r))), language))
                 c.drawString(2*cm, y, line[:120])
                 y -= 0.5*cm
                 if y < 2*cm:

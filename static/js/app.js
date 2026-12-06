@@ -17,6 +17,11 @@ const translations = {
         export_menu: 'Export und Backup', csv_month: 'CSV (Monat)', pdf_month: 'PDF (Monat)', backup: 'Backup',
         pdf_file: 'PDF-Datei', found_periods: 'Gefundene Zeiträume:', year: 'Jahr',
         remote_placeholder: 'Leer = Vollständig', edit_mode_active: 'Bearbeitungsmodus aktiv',
+        iz_unit: 'IZ', iz_day_unit: 'IZ Tag', iz_title: 'Industriezeit: Stunden mit 2 Nachkommastellen',
+        iz_copy: 'Industriezeit {value} kopieren', iz_copy_remote: 'Industriezeit remote {value} kopieren',
+        iz_copy_office: 'Industriezeit Büro {value} kopieren', iz_copied: '{value} kopiert',
+        iz_copy_failed: 'Kopieren nicht möglich: {value}', iz_exact: 'Exakte Netto-Dauer',
+        pause_placeholder: 'z. B. 30 oder 45:30', remote_hours_placeholder: 'z. B. 4,25 oder 4:15:18',
         soll_per_day: 'Soll-Stunden/Tag', please_confirm: 'Bitte bestätigen', confirm: 'Bestätigen',
         update_entry: 'Eintrag aktualisieren', over_limit: 'über Limit', pdf_import_badge: 'PDF Import',
         empty_entries_hint: 'Tragen Sie oben unter „Tägliches Protokoll“ Ihre erste Arbeitszeit ein oder importieren Sie eine PDF-Datei.',
@@ -45,8 +50,8 @@ const translations = {
         date: 'Datum',
         start: 'Start',
         end: 'Ende',
-        pause_min: 'Pause (min)',
-        remote_h: 'Davon remote (h)',
+        pause_min: 'Pause (min / MM:SS)',
+        remote_h: 'Davon remote (h / H:MM:SS)',
         log_worktime: 'Arbeitszeit protokollieren',
         location: 'Arbeitsort', loc_remote: 'Remote Work', loc_office: 'Büro (At work)', loc_mixed: 'Gemischt',
         badge_office: 'Büro', badge_mixed: 'Gemischt', edited_badge: 'bearbeitet',
@@ -236,6 +241,11 @@ const translations = {
         export_menu: 'Export and backup', csv_month: 'CSV (month)', pdf_month: 'PDF (month)', backup: 'Backup',
         pdf_file: 'PDF file', found_periods: 'Periods found:', year: 'Year',
         remote_placeholder: 'Empty = full day', edit_mode_active: 'Edit mode active',
+        iz_unit: 'dec', iz_day_unit: 'dec day', iz_title: 'Decimal hours: hours with 2 decimal places',
+        iz_copy: 'Copy decimal hours {value}', iz_copy_remote: 'Copy remote decimal hours {value}',
+        iz_copy_office: 'Copy office decimal hours {value}', iz_copied: '{value} copied',
+        iz_copy_failed: 'Could not copy: {value}', iz_exact: 'Exact net duration',
+        pause_placeholder: 'e.g. 30 or 45:30', remote_hours_placeholder: 'e.g. 4.25 or 4:15:18',
         soll_per_day: 'Target hours/day', please_confirm: 'Please confirm', confirm: 'Confirm',
         update_entry: 'Update entry', over_limit: 'over limit', pdf_import_badge: 'PDF import',
         empty_entries_hint: 'Enter your first working time above under "Daily Log" or import a PDF file.',
@@ -264,8 +274,8 @@ const translations = {
         date: 'Date',
         start: 'Start',
         end: 'End',
-        pause_min: 'Break (min)',
-        remote_h: 'Remote part (h)',
+        pause_min: 'Break (min / MM:SS)',
+        remote_h: 'Remote part (h / H:MM:SS)',
         log_worktime: 'Log work time',
         location: 'Work location', loc_remote: 'Remote work', loc_office: 'Office (at work)', loc_mixed: 'Mixed',
         badge_office: 'Office', badge_mixed: 'Mixed', edited_badge: 'edited',
@@ -540,7 +550,7 @@ async function toggleDarkMode() {
 
 // Toasts: fixed at the bottom, announced to screen readers, with a close button.
 // Errors stay for 10 s (others 5 s). While a dialog is open the toast is shown inside it (the page behind is inert).
-function showMessage(message, type = 'success') {
+function showMessage(message, type = 'success', duration) {
     const open = document.querySelector('dialog[open] .toast-region');
     const region = open || document.getElementById('toast-region');
     if (!region) return;
@@ -561,7 +571,7 @@ function showMessage(message, type = 'success') {
     close.addEventListener('click', remove);
     while (region.children.length >= 3) region.removeChild(region.firstChild);
     region.appendChild(toast);
-    setTimeout(remove, isError ? 10000 : 5000);
+    setTimeout(remove, duration || (isError ? 10000 : 5000));
 }
 function colorFor(type){ return ({success: 'success', error: 'error', warning: 'warning', info: 'info'})[type] || 'info'; }
 
@@ -972,10 +982,23 @@ function onLocationChange() {
     if (!mixed) document.getElementById('input-remote').value = '';
 }
 
+// Remote hours for the form: decimal when they are whole hundredths ('4,25'), else 'H:MM:SS' so no second is lost.
+function hoursInputText(h) {
+    const seconds = hoursToSeconds(h);
+    return seconds % 36 === 0 ? centiText(seconds / 36) : durationText(seconds);
+}
+
+// A break for the form: minutes as stored ('30', '45.5' from older entries), with whole seconds 'MM:SS' ('45:30').
+function pauseInputText(minutes) {
+    const exact = Number(minutes) * 60, seconds = Math.round(exact);
+    if (!Number.isFinite(exact) || Math.abs(exact - seconds) > 1e-6 || seconds % 60 === 0) return String(minutes);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 function setLocation(location, remoteHours) {
     document.getElementById('input-location').value = location;
     onLocationChange();
-    if (location === 'mixed') document.getElementById('input-remote').value = remoteHours ?? '';
+    if (location === 'mixed') document.getElementById('input-remote').value = remoteHours == null ? '' : hoursInputText(remoteHours);
 }
 
 function restoreLastLocation() {
@@ -1061,7 +1084,7 @@ function setEditMode(rec){
     document.getElementById('input-date').value = rec.datum || '';
     document.getElementById('input-start').value = rec.startTime || '';
     document.getElementById('input-end').value = rec.endTime || '';
-    document.getElementById('input-pause').value = rec.pauseMinutes ?? 0;
+    document.getElementById('input-pause').value = pauseInputText(rec.pauseMinutes ?? 0);
 
     setLocation(entryLocation(rec), rec.remoteStundenHeute);
     updateFlexPreview();
@@ -1491,12 +1514,12 @@ function handleFreeDay(datum, kind) {
 
 // Net hours of the form (start/end/break), or null.
 function formNetHours() {
-    const toMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
-    const s = toMin(document.getElementById('input-start').value), e = toMin(document.getElementById('input-end').value);
-    const pause = Number(document.getElementById('input-pause').value) || 0;
+    // in whole seconds, times with or without seconds ('08:06:17'), a break in minutes or 'MM:SS'
+    const s = clockSeconds(document.getElementById('input-start').value), e = clockSeconds(document.getElementById('input-end').value);
+    const pause = breakSeconds(document.getElementById('input-pause').value) || 0;
     if (s === null || e === null || s === e) return null;
-    const gross = (e > s ? e - s : e + 1440 - s);
-    return Math.max(0, (gross - pause) / 60);
+    const gross = (e > s ? e - s : e + 86400 - s);
+    return Math.max(0, (gross - pause) / 3600);
 }
 
 function signedDelta(v) {
@@ -1676,11 +1699,8 @@ function updateUI() {
         recordList.innerHTML = '<li class="p-4 text-center"><p class="font-semibold">' + escapeHtml(t('no_entries')) + '</p><p class="text-sm muted mt-1">' + escapeHtml(t('empty_entries_hint')) + '</p></li>';
     } else {
         const items = records.concat(placeholders);
-        items.sort((a, b) => {
-            const d = b.datum.localeCompare(a.datum);
-            if (d !== 0) return d;
-            return (a.startTime||'').localeCompare(b.startTime||'');
-        });
+        items.sort((a, b) => b.datum.localeCompare(a.datum) || compareStart(a, b));
+        const industrial = industrialByDay(records);      // Industriezeit per day (first entry) and per entry
         const shownChecks = new Set();     // the reasons appear once per day, under its first entry
         recordList.innerHTML = items.map(r => {
             const dayFindings = findingsByDay[r.datum];
@@ -1699,16 +1719,18 @@ function updateUI() {
             </li>`;
             }
             const rid = escapeHtml(r.id || (r.datum + '|' + (r.startTime||'') + '|' + (r.endTime||'')));
+            const iz = industrialHtml(r, industrial[r.datum]);
             return `
             <li class="p-3${liClass}"${liData}>
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div class="min-w-0">
                         <p class="font-bold">${escapeHtml(dateLabel(r.datum))}</p>
-                        <p class="text-sm muted">
-                            ${escapeHtml(r.startTime)} - ${escapeHtml(r.endTime)} (${t('pause_word')}: ${Number(r.pauseMinutes).toFixed(0)}min)
+                        <p class="text-sm muted iz-line" data-iz-line>
+                            <span>${escapeHtml(r.startTime)} - ${escapeHtml(r.endTime)} (${t('pause_word')}: ${pauseText(r.pauseMinutes)})</span>
+                            ${iz.mark}${iz.split}
                         </p>
                         <p class="text-sm font-medium">
-                            ${t('remote_word')}: ${nf(r.remoteStundenHeute, 2)}h | ${t('total_word')}: ${nf(r.totalStundenHeute, 2)}h
+                            ${t('remote_word')}: ${centiText(secondsToCenti(entryRemoteSeconds(r)))}h | ${t('total_word')}: ${centiText(secondsToCenti(entryNetSeconds(r)))}h
                         </p>
                         <p class="mt-1 flex flex-wrap gap-2">${locationBadge(r)}${r.source === 'pdf_import' ? `<span class="badge badge-info">📄 ${t('pdf_import_badge')}${r.edited ? ' · ' + t('edited_badge') : ''}</span>` : ''}</p>
                         ${pauseWarningText(r) && r.source !== 'pdf_import' ? `<p class="text-xs warn-text mt-1">⚠ ${escapeHtml(pauseWarningText(r))}</p>` : ''}
@@ -1792,6 +1814,154 @@ function hoursToSeconds(h) {
 function centiHours(h) {
     const s = hoursToSeconds(h);
     return Math.sign(s) * Math.round(Math.abs(s) / 36);
+}
+
+// ── Times with seconds and Industriezeit (IZ: hours with 2 decimals) ──────────────────────────────────────
+// The same rules as services/timeexact.py: everything in whole seconds, rounded only for the output.
+
+// Seconds since midnight of a strict 'HH:MM' or 'HH:MM:SS' (ASCII digits), or null.
+function clockSeconds(v) {
+    const m = /^([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?$/.exec(typeof v === 'string' ? v : '');
+    return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + (m[3] === undefined ? 0 : Number(m[3])) : null;
+}
+
+// A break typed in the form, in whole seconds: minutes ('45', '45,5') or 'MM:SS' ('45:30') or 'H:MM:SS'; null if invalid.
+function breakSeconds(v) {
+    const text = String(v ?? '').trim();
+    let m = /^([0-9]{1,3}):([0-5][0-9])$/.exec(text);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    m = /^([0-9]{1,2}):([0-5][0-9]):([0-5][0-9])$/.exec(text);
+    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+    if (!/^[0-9]*[.,]?[0-9]+$/.test(text)) return null;
+    return Math.round(Number(text.replace(',', '.')) * 60);
+}
+
+// Hours typed in the form, in whole seconds: decimal hours ('4,25', '4.25') or 'H:MM' / 'H:MM:SS'; null if invalid.
+function hoursInputSeconds(v) {
+    const text = String(v ?? '').trim();
+    const m = /^([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?$/.exec(text);
+    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + (m[3] === undefined ? 0 : Number(m[3]));
+    if (!/^[0-9]*[.,]?[0-9]+$/.test(text)) return null;
+    return hoursToSeconds(Number(text.replace(',', '.')));
+}
+
+// Net seconds of an entry like services/timeexact.entry_net_seconds: the stored hours, or the exact time of start,
+// end and break when it agrees with them within 18 s (older entries stored their hours rounded).
+function entryNetSeconds(rec) {
+    const stored = hoursToSeconds(rec.totalStundenHeute);
+    const s = clockSeconds(rec.startTime), e = clockSeconds(rec.endTime);
+    const pause = rec.pauseMinutes === undefined ? 0 : rec.pauseMinutes;
+    if (s === null || e === null || typeof pause !== 'number' || !Number.isFinite(pause) || pause < 0) return stored;
+    const exact = (e < s ? e + 86400 : e) - s - Math.round(pause * 60);
+    return Math.abs(exact - stored) <= 18 ? exact : stored;
+}
+
+// Remote seconds of an entry like services/timeexact.entry_remote_seconds.
+function entryRemoteSeconds(rec) {
+    const remote = hoursToSeconds(rec.remoteStundenHeute);
+    if (remote && Math.abs(remote - hoursToSeconds(rec.totalStundenHeute)) <= 18) return entryNetSeconds(rec);
+    return remote;
+}
+
+// Whole hundredths of an hour of exact seconds, .5 away from zero (round2 of services/timeexact).
+function secondsToCenti(seconds) {
+    return Math.sign(seconds) * Math.floor((Math.abs(seconds) * 2 + 36) / 72);
+}
+
+// Hundredths as text without unit: '8,26' (de) / '8.26' (en).
+function centiText(centi) {
+    const abs = Math.abs(centi);
+    const text = `${centi < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+    return currentLang() === 'de' ? text.replace('.', ',') : text;
+}
+
+// 'h:mm:ss' of a duration in whole seconds.
+function durationText(seconds) {
+    const abs = Math.abs(seconds);
+    return `${seconds < 0 ? '-' : ''}${Math.floor(abs / 3600)}:${String(Math.floor(abs % 3600 / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+}
+
+// A break for the list: '45min', with seconds '45:30 min'.
+function pauseText(minutes) {
+    const seconds = Math.round((Number(minutes) || 0) * 60);
+    if (seconds % 60 === 0) return `${seconds / 60}min`;
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} min`;
+}
+
+// Industriezeit of the entries of one day: the day value from the sum of the exact net seconds; on a mixed day
+// (remote and office seconds) the split remote R + office B, B = day - R in whole hundredths, so R + B = day.
+function industrialDay(entries) {
+    let net = 0, remote = 0;
+    entries.forEach(e => { net += entryNetSeconds(e); remote += entryRemoteSeconds(e); });
+    const centi = secondsToCenti(net);
+    const mixed = remote > 0 && net - remote > 0;
+    const remoteCenti = mixed ? secondsToCenti(remote) : null;
+    return {seconds: net, centi, mixed, remoteCenti, officeCenti: mixed ? centi - remoteCenti : null};
+}
+
+// The entry that carries the day value: the earliest start of the day (the first in the list order on ties).
+function compareStart(a, b) {
+    const sa = clockSeconds(a.startTime), sb = clockSeconds(b.startTime);
+    if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+    return (a.startTime || '').localeCompare(b.startTime || '');
+}
+
+// {date: {first, day}} for a list of entries: the first entry of each day and the day's Industriezeit.
+function industrialByDay(records) {
+    const byDay = {};
+    records.forEach(r => { (byDay[r.datum] = byDay[r.datum] || []).push(r); });
+    const out = {};
+    Object.entries(byDay).forEach(([datum, list]) => {
+        out[datum] = {first: list.slice().sort(compareStart)[0], count: list.length, day: industrialDay(list)};
+    });
+    return out;
+}
+
+function izButton(centi, kind, unit) {
+    const value = centiText(centi);
+    const icon = kind === 'remote' ? '<span aria-hidden="true">🏠</span> ' : kind === 'office' ? '<span aria-hidden="true">🏢</span> ' : '';
+    const label = tp(kind === 'remote' ? 'iz_copy_remote' : kind === 'office' ? 'iz_copy_office' : 'iz_copy', {value});
+    return `<button type="button" class="iz iz-${kind}" data-iz-copy="${escapeHtml(value)}" aria-label="${escapeHtml(label)}"`
+        + ` title="${escapeHtml(t('iz_title'))}" onclick="copyIz(this)">${icon}${escapeHtml(value)}${unit ? ` <span class="iz-unit">${escapeHtml(unit)}</span>` : ''}</button>`;
+}
+
+// The IZ marks of one entry: the day value at the first entry of a day (with the remote/office split on a mixed day),
+// the entry's own value (dashed) at the others. Returns the mark and the split separately (the overview puts it below).
+function industrialHtml(rec, info) {
+    if (!info) return {mark: '', split: ''};
+    if (info.first !== rec) {
+        const seconds = entryNetSeconds(rec);
+        return {mark: izButton(secondsToCenti(seconds), 'entry', t('iz_unit')) + exactHtml(seconds), split: ''};
+    }
+    const d = info.day;
+    const mark = izButton(d.centi, 'day', info.count > 1 ? t('iz_day_unit') : t('iz_unit')) + exactHtml(d.seconds);
+    const split = d.mixed ? `<span class="iz-split" data-iz-split>= ${izButton(d.remoteCenti, 'remote', '')} + ${izButton(d.officeCenti, 'office', '')}</span>` : '';
+    return {mark, split};
+}
+
+function exactHtml(seconds) {
+    return `<span class="iz-exact" title="${escapeHtml(t('iz_exact'))}"><span aria-hidden="true">⏱</span><span class="sr-only">${escapeHtml(t('iz_exact'))}:</span> ${durationText(seconds)}</span>`;
+}
+
+async function copyIz(button) {
+    const value = button.getAttribute('data-iz-copy') || '';
+    let copied = false;
+    try {
+        if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(value); copied = true; }
+    } catch (e) { /* not allowed: fallback below */ }
+    if (!copied) {
+        const area = document.createElement('textarea');
+        area.value = value;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+        area.remove();
+        button.focus();
+    }
+    showMessage(tp(copied ? 'iz_copied' : 'iz_copy_failed', {value}), copied ? 'success' : 'error', copied ? 2500 : undefined);
 }
 
 // final_report.is_over_quota: decided on the values at 2 decimals like the statement (69.38 h against a limit of
@@ -2431,20 +2601,22 @@ function recentEntriesHtml(records, calendarDays) {
     records.forEach(r => { dayNet[r.datum] = (dayNet[r.datum] || 0) + (Number(r.totalStundenHeute) || 0); });
     const findingsByDay = {};
     allFindings().filter(f => !f.acknowledged).forEach(f => { (findingsByDay[f.date] = findingsByDay[f.date] || []).push(f); });
-    const rows = records.slice().sort((a, b) => b.datum.localeCompare(a.datum) || (a.startTime || '').localeCompare(b.startTime || '')).slice(0, 5);
+    const rows = records.slice().sort((a, b) => b.datum.localeCompare(a.datum) || compareStart(a, b)).slice(0, 5);
+    const industrial = industrialByDay(records);       // the day value needs all entries of the day, not only the rows shown
     const seen = new Set();
     const body = rows.map(r => {
         const first = !seen.has(r.datum);
         seen.add(r.datum);
         const f = (findingsByDay[r.datum] || [])[0];
         const note = f ? `<br><span class="fl ${f.level === 'red' ? 'fl-red' : 'fl-yellow'}">${f.level === 'red' ? '⛔' : '⚠'} ${escapeHtml(findingText(f))}</span>` : '';
+        const iz = industrialHtml(r, industrial[r.datum]);
         const balance = first && r.datum in target ? signedDelta(dayNet[r.datum] - target[r.datum]).replace('h', ' h') : '';
         return `<tr data-recent="${escapeHtml(r.datum)}">
             <td style="white-space:nowrap"><strong>${escapeHtml(dayShort(r.datum))}</strong></td>
             <td>${locationTag(r)}</td>
-            <td class="col-opt">${escapeHtml(r.startTime || '')}–${escapeHtml(r.endTime || '')}${note}</td>
-            <td class="num"><strong>${hoursText(r.totalStundenHeute)}</strong></td>
-            <td class="num col-opt">${hoursText(r.remoteStundenHeute)}</td>
+            <td class="col-opt"><span class="iz-line" data-iz-line><span style="white-space:nowrap">${escapeHtml(r.startTime || '')}–${escapeHtml(r.endTime || '')}</span>${iz.mark}</span>${iz.split ? `<span class="iz-line mt-1">${iz.split}</span>` : ''}${note}</td>
+            <td class="num"><strong>${centiText(secondsToCenti(entryNetSeconds(r)))} h</strong></td>
+            <td class="num col-opt">${centiText(secondsToCenti(entryRemoteSeconds(r)))} h</td>
             <td class="num">${balance}</td></tr>`;
     }).join('');
     return `<table class="tbl" data-recent-table><thead><tr><th scope="col">${escapeHtml(t('date'))}</th><th scope="col">${escapeHtml(t('col_place'))}</th>

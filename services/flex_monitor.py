@@ -30,7 +30,7 @@ from datetime import date, timedelta
 
 from services import flex_service
 from services.calculation import statement_break_minutes
-from services.flex_analysis import _clock, _minutes, _number, target_hours, target_seconds, workdays
+from services.flex_analysis import _clock_exact, _minutes, _number, target_hours, target_seconds, workdays
 from services.timeexact import (
     SECONDS_PER_HOUR, SECONDS_PER_MINUTE, TOLERANCE, entry_net_seconds, exceeds, falls_below, hours, hours_exact, hours_to_seconds,
     ratio, statement_hours_to_seconds,
@@ -144,7 +144,7 @@ def free_days(state):
 
 
 def latest_end(start, net_hours):
-    """Latest time to leave ('HH:MM') when starting at `start` and working at most `net_hours` net,
+    """Latest time to leave ('HH:MM', 'HH:MM:SS' for a start with seconds) when starting at `start` and working at most `net_hours` net,
     with the break the time system deducts; never after 20:00. None without a valid start.
 
     `net_hours` may be exact (Fraction); a float is taken to the whole second. The allowed net time is taken
@@ -160,7 +160,7 @@ def latest_end(start, net_hours):
         if minutes - statement_break_minutes(minutes) > limit:
             break
         gross = minutes
-    return _clock(min(begin + gross, LATEST_END))
+    return _clock_exact(min(begin + gross, LATEST_END))
 
 
 def _usual_start(by_day, per_day, before):
@@ -173,7 +173,7 @@ def _usual_start(by_day, per_day, before):
         if minutes:
             starts.append(min(minutes))
     starts.sort()
-    return _clock(starts[len(starts) // 2]) if starts else DEFAULT_START
+    return _clock_exact(starts[len(starts) // 2]) if starts else DEFAULT_START
 
 
 def _previous_month_over(state, today, limit):

@@ -18,6 +18,15 @@ def parse_hhmm(value) -> int:
         raise ValueError(f'invalid time: {value!r}')
     return int(value[:2]) * 60 + int(value[3:])
 
+
+def parse_clock(value) -> int:
+    """Seconds since midnight of an entry time, strict 'HH:MM' or 'HH:MM:SS'; ValueError otherwise.
+    (Statement sessions stay in whole minutes: see parse_hhmm.)"""
+    seconds = clock_to_seconds(value) if isinstance(value, str) else None
+    if seconds is None:
+        raise ValueError(f'invalid time: {value!r}')
+    return seconds
+
 def get_quartal_for_month(monat_name: str, jahr: int) -> str:
     """Bestimmt das Quartal für einen gegebenen Monat und Jahr"""
     for quartal, monate in Config.QUARTALS_PLANUNG.items():
@@ -40,13 +49,12 @@ def get_current_month_from_system():
 def check_time_overlap(datum: str, start_time: str, end_time: str, state: dict, exclude_id: str = None):
     """Prüft ob es Zeitüberlappungen am selben Tag gibt"""
 
-    time_to_minutes = parse_hhmm
-
+    # in whole seconds: an end equal to the next start is allowed, one second more is an overlap
     try:
-        new_start = time_to_minutes(start_time)
-        new_end = time_to_minutes(end_time)
+        new_start = parse_clock(start_time)
+        new_end = parse_clock(end_time)
         if new_end < new_start:
-            new_end += 24 * 60
+            new_end += SECONDS_PER_DAY
     except:
         return "Ungültiges Zeitformat"
 
@@ -61,10 +69,10 @@ def check_time_overlap(datum: str, start_time: str, end_time: str, state: dict, 
             continue
 
         try:
-            existing_start = time_to_minutes(entry.get('startTime', ''))
-            existing_end = time_to_minutes(entry.get('endTime', ''))
+            existing_start = parse_clock(entry.get('startTime', ''))
+            existing_end = parse_clock(entry.get('endTime', ''))
             if existing_end < existing_start:
-                existing_end += 24 * 60
+                existing_end += SECONDS_PER_DAY
 
             if existing_start <= new_start < existing_end or existing_start < new_end <= existing_end or (
                     new_start <= existing_start and new_end >= existing_end) or (
@@ -130,10 +138,8 @@ def is_working_day_valid(datum_string: str, state: dict, allow_historical: bool 
 def calculate_net_hours(start_time: str, end_time: str, pause_minutes: float):
     """Berechnet Netto-Arbeitszeit (exakt in Sekunden; 'net'/'gross' sind Stunden ohne Rundung)"""
 
-    start_sec = clock_to_seconds(start_time) if isinstance(start_time, str) else None
-    end_sec = clock_to_seconds(end_time) if isinstance(end_time, str) else None
-    if start_sec is None or end_sec is None:
-        parse_hhmm(start_time if start_sec is None else end_time)      # raises the usual ValueError
+    start_sec = parse_clock(start_time)                               # 'HH:MM' or 'HH:MM:SS', ValueError otherwise
+    end_sec = parse_clock(end_time)
     pause_exact = Fraction(pause_minutes) * SECONDS_PER_MINUTE         # break in seconds, exact
 
     if end_sec < start_sec:

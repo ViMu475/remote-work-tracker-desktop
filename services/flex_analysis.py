@@ -11,6 +11,7 @@ The proposals follow the limits in services/flex_service.py: at the end of a mon
 60 are cut off at the end of the month. They only suggest, nothing is changed.
 """
 import calendar
+import math
 from fractions import Fraction
 from datetime import date, timedelta
 
@@ -18,7 +19,7 @@ from config import Config
 from services import flex_service
 from services.calculation import SPECIAL_DAY_FACTOR
 from services.timeexact import (
-    SECONDS_PER_HOUR, at_statement_resolution, entry_net_seconds, entry_remote_seconds, exceeds, falls_below, hours, hours_to_seconds, ratio, rounded,
+    SECONDS_PER_HOUR, at_statement_resolution, clock_text, clock_to_seconds, entry_net_seconds, entry_remote_seconds, exceeds, falls_below, hours, hours_to_seconds, ratio, rounded,
     statement_hours_to_seconds,
 )
 
@@ -39,6 +40,10 @@ def _number(value, default=0.0):
 
 
 def _minutes(clock):
+    """Minutes since midnight of a time; with seconds ('08:06:17') an exact Fraction, else an int; None if invalid."""
+    seconds = clock_to_seconds(clock)
+    if seconds is not None:
+        return seconds // 60 if seconds % 60 == 0 else Fraction(seconds, 60)
     try:
         hours, minutes = str(clock).split(':')
         return int(hours) * 60 + int(minutes)
@@ -48,6 +53,13 @@ def _minutes(clock):
 
 def _clock(minutes):
     return f'{int(minutes) // 60:02d}:{int(minutes) % 60:02d}'
+
+
+def _clock_exact(minutes):
+    """A time of day of (possibly fractional) minutes, with seconds only when there are any ('08:06:17')."""
+    if Fraction(minutes).denominator == 1:
+        return _clock(minutes)                     # whole minutes: as before
+    return clock_text(math.floor(Fraction(minutes) * 60))
 
 
 def target_hours(day, per_day):
@@ -127,7 +139,8 @@ def analyze_month(state, year, month, today=None):
         if mine and target_hours(day, per_day) == 0:
             flags.append('non_working_day')
         rows.append({'datum': day.isoformat(), 'weekday': day.weekday(), 'entries': len(mine),
-                     'start': _clock(min(starts)) if starts else None, 'end': _clock(max(ends)) if ends else None,
+                     'start': _clock_exact(min(starts)) if starts else None,
+                     'end': _clock_exact(max(ends)) if ends else None,
                      'net': hours(net), 'remote': hours(remote), 'soll': hours(soll),
                      'delta': hours(net - soll), 'balance': hours(balance), 'flags': flags})
 

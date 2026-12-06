@@ -277,8 +277,8 @@ class TestFrontEndSeconds:
             'let trackerState = {daily_records: {}}; let editingEntryId = null;',
             f'const flexMonitor = () => ({json.dumps(m)});',
             'const findRecordById = () => null;',
-            *(_function(js, n) for n in ('hoursToSeconds', 'isPlainImport', 'formNetHours', 'dayFlexContribution',
-                                         'flexAfterForm')),
+            *(_function(js, n) for n in ('hoursToSeconds', 'clockSeconds', 'breakSeconds', 'isPlainImport',
+                                         'formNetHours', 'dayFlexContribution', 'flexAfterForm')),
             'const r = flexAfterForm(); console.log(Math.round(r.after * 3600));',
         ])
         out = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout.strip()

@@ -3,8 +3,9 @@
     venv/bin/python tools/screenshots/make_demo.py <output.json>
 
 The state is created through the app's own API (batch import of Jul-Oct, import of November up to the key
-date 22.11.2030, one edited entry) with the clock frozen at Monday 25.11.2030 10:00, so every derived number
-(history, quarter, flextime trend, monitor) is consistent. See tools/screenshots/README.md.
+date 22.11.2030, the entries of 20.-22.11. made exact to the second by hand) with the clock frozen at Monday
+25.11.2030 10:00, so every derived number (history, quarter, flextime trend, monitor) is consistent.
+See tools/screenshots/README.md.
 """
 import os
 import sys
@@ -43,6 +44,17 @@ def november_flex():
             'key_date': '2030-11-22', 'credited': credited}
 
 
+# Wed 20.11.: one mixed entry, 3:31:12 of it remote (3.52 + 4.48 = 8.00 decimal hours)
+# Thu 21.11.: office, to the second: 8:00:18 net = 8.01 decimal hours (18 s: still the statement's 8.00 h)
+# Fri 22.11.: two entries, the morning remote, the afternoon at the office (4.24 + 3.76 = 8.00 decimal hours)
+EXACT_DAYS = {
+    '2030-11-20': [{'start': '08:00', 'end': '16:30', 'pause': 30, 'location': 'mixed', 'remote': '3:31:12'}],
+    '2030-11-21': [{'start': '07:41:27', 'end': '16:11:45', 'pause': 30, 'location': 'office'}],
+    '2030-11-22': [{'start': '07:52:14', 'end': '12:06:39', 'pause': 0, 'location': 'remote'},
+                   {'start': '12:36:39', 'end': '16:22:14', 'pause': 0, 'location': 'office'}],
+}
+
+
 def build(out_path):
     state_file = os.path.join(tempfile.mkdtemp(), 'state.json')
     os.environ['RW_DATA_FILE'] = state_file
@@ -73,10 +85,15 @@ def build(out_path):
         assert all(r['status'] == 'imported' for r in body['results']), body['results']
 
         ok(c.post('/api/pdf/import', json={'sessions': november_sessions(), 'flex_balance': november_flex()}))
+        # entries made exact by hand (release 1.3.2: times to the second), each day still within 18 s of what the
+        # statement credited (8.00 h), so the flextime stays the same; see EXACT_DAYS
         st = c.get('/api/state').get_json()
-        edited = st['daily_records']['2030-11-21'][0]
-        ok(c.put(f"/api/update/{edited['id']}", json={'datum': '2030-11-21', 'start': '08:00', 'end': '16:30',
-                                                      'pause': 30, 'location': 'office'}))
+        for day, entries in EXACT_DAYS.items():
+            first, *more = entries
+            entry_id = st['daily_records'][day][0]['id']
+            ok(c.put(f'/api/update/{entry_id}', json={'datum': day, **first}))
+            for extra in more:
+                ok(c.post('/api/protokoll', json={'datum': day, **extra}))
         ok(c.post('/api/view/current_month'))
         st = c.get('/api/state').get_json()
     m = st['flex_monitor']

@@ -30,6 +30,7 @@ NAMES = {
            'report': '08-quarter-report', 'dark': 'dark'},
 }[LANG]
 PORT = 5095
+WIDTH = 1400                                                      # wide enough for the sidebar and three cards
 BASE = f'http://127.0.0.1:{PORT}'
 os.makedirs(OUT, exist_ok=True)
 state = os.path.join(DEMO_DIR, 'run-state.json')
@@ -80,21 +81,41 @@ try:
         browser = p.firefox.launch(env=env_lang, firefox_user_prefs={'intl.accept_languages': f'{locale}, {LANG}',
                                                                      'intl.locale.requested': locale,
                                                                      'intl.regional_prefs.use_os_locales': True})
-        page = browser.new_page(viewport={'width': 1100, 'height': 1400}, device_scale_factor=2, locale=locale,
+        page = browser.new_page(viewport={'width': WIDTH, 'height': 1300}, device_scale_factor=2, locale=locale,
                                 timezone_id='Europe/Berlin')
         urllib.request.urlopen(urllib.request.Request(BASE + '/api/language', data=f'{{"language": "{LANG}"}}'.encode(),
                                                       headers={'Content-Type': 'application/json'}))
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.goto(BASE)
-        page.wait_for_selector('[data-fmon="current"]')
-        page.wait_for_timeout(500)
+        page.goto(BASE + '/#overview')
+        page.wait_for_function("document.querySelector('#db-recent') && document.querySelector('#db-recent').children.length > 0")
+        page.wait_for_timeout(600)
 
-        # 1 overview: title bar and month overview
-        overview = page.locator('section[aria-labelledby="overview-title"]').bounding_box()
-        save(page, 'overview.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
+        def overview_clip():
+            """The whole window (sidebar and dashboard) down to the card "recent entries"."""
+            page.evaluate('window.scrollTo(0, 0)')
+            page.wait_for_timeout(200)
+            recent = page.locator('#card-recent').bounding_box()
+            return {'x': 0, 'y': 0, 'width': WIDTH, 'height': recent['y'] + recent['height'] + 24}
+
+        # 1 overview: dashboard with flextime, quota, hours, calendar, open points and the recent entries
+        save(page, 'overview.png', clip=overview_clip())
+
+        # 7 entry list with the decimal hours (industrial time), the exact duration and the remote/office split
+        page.evaluate("showView('entries')")
+        page.wait_for_selector('#daily-record-list > li >> nth=4')
+        page.wait_for_timeout(300)
+        to_top(page, '#view-entries .section', margin=10)
+        sec = page.locator('#view-entries .section').bounding_box()
+        fifth = page.locator('#daily-record-list > li').nth(4).bounding_box()    # 22.11. (two), 21., 20., 19.11.
+        save(page, 'history.png', clip={'x': sec['x'], 'y': sec['y'], 'width': sec['width'],
+                                        'height': fifth['y'] + fifth['height'] - sec['y'] + 8})
 
         # 2 flextime monitor: tile, breakdown, notice
+        page.evaluate("showView('flex')")
+        page.wait_for_selector('[data-fmon="current"]')
+        page.wait_for_selector('#flex-chart-body [data-flex-chart]')
+        page.wait_for_timeout(500)
         if page.locator('[data-fmon="changes"]').count():
             page.locator('[data-fmon="changes"]').evaluate('d => d.open = false')
         save(page, 'flex.png', clip=union(page, '#flex-monitor-title', '[data-fmon="must-inform"]'))
@@ -102,7 +123,17 @@ try:
         # 3 plan
         save(page, 'plan.png', clip=union(page, '#flex-monitor h3', '[data-fmon="flex-alt"]', pad=6))
 
+        # 6 flextime trend with zones and advice (up to the month analysis)
+        to_top(page, '#flex-chart-title', margin=30)
+        top = page.locator('#flex-chart-title').bounding_box()
+        month = page.locator('#flex-chart-body h3').nth(1).bounding_box()
+        save(page, 'trend.png', clip={'x': sec['x'], 'y': top['y'] - 24, 'width': sec['width'],
+                                      'height': month['y'] - top['y'] + 12})
+
         # 4 entry form with preview (not saved)
+        page.evaluate("showView('overview')")
+        page.evaluate("openEntryDialog('2030-11-25')")
+        page.wait_for_selector('#entry-modal[open]')
         page.fill('#input-date', '2030-11-25')
         page.fill('#input-start', '08:00')
         page.fill('#input-end', '15:30')
@@ -110,13 +141,9 @@ try:
         page.select_option('#input-location', 'mixed')
         page.fill('#input-remote', '3')
         page.dispatch_event('#input-end', 'input')
-        page.wait_for_timeout(300)
-        save(page.locator('section[aria-labelledby="log-title"]'), 'entry.png')
-
-        # 7 day history (top of the list)
-        to_top(page, 'section[aria-labelledby="day-history-title"]', margin=10)
-        hist = page.locator('section[aria-labelledby="day-history-title"]').bounding_box()
-        save(page, 'history.png', clip={'x': hist['x'], 'y': hist['y'], 'width': hist['width'], 'height': 560})
+        page.wait_for_timeout(400)
+        save(page.locator('#entry-modal'), 'entry.png')
+        page.evaluate('closeEntryDialog()')
 
         # 5 statement import preview
         page.add_style_tag(content='#pdf-file-input::file-selector-button { display: none; }')   # browser's own label
@@ -129,17 +156,6 @@ try:
         save(page.locator('#pdf-import-modal'), 'import.png')
         page.evaluate("document.getElementById('pdf-import-modal').close()")
 
-        # 6 flextime trend with zones and advice
-        page.evaluate('handleFlexChart()')
-        page.wait_for_selector('#flex-chart-modal[open] [data-flex-chart]')
-        page.wait_for_timeout(500)
-        modal = page.locator('#flex-chart-modal')
-        top = modal.bounding_box()
-        month = page.locator('#flex-chart-modal h3').nth(1).bounding_box()          # up to the month analysis
-        save(page, 'trend.png', clip={'x': top['x'], 'y': top['y'], 'width': top['width'],
-                                           'height': min(month['y'] - top['y'], top['height'])})
-        page.evaluate('closeFlexChart()')
-
         # 8 quarter report
         page.evaluate('handleFinalReport()')
         page.wait_for_selector('#final-report-modal[open]')
@@ -147,11 +163,12 @@ try:
         save(page.locator('#final-report-modal'), 'report.png')
         page.evaluate("document.getElementById('final-report-modal').close()")
 
-        # 1 again in dark mode
+        # 1 and 2 again in dark mode
         page.evaluate('toggleDarkMode()')
         page.wait_for_timeout(600)
-        page.evaluate('window.scrollTo(0, 0)')
-        save(page, 'overview:dark.png', clip={'x': 0, 'y': 0, 'width': 1100, 'height': overview['y'] + overview['height'] + 16})
+        save(page, 'overview:dark.png', clip=overview_clip())
+        page.evaluate("showView('flex')")
+        page.wait_for_timeout(600)
         save(page.locator('#flex-monitor-section'), 'flex:dark.png')
         browser.close()
         if errors:

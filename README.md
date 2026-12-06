@@ -16,6 +16,8 @@ Fictional demo data (November 2030), made with `tools/screenshots/` (see its REA
 | ![Month overview with the remaining remote hours](screenshots/01-overview.png) | ![Flextime monitor: red above 40 h, notice to inform the supervisor, plan with the latest time to leave](screenshots/02-flextime-and-plan.png) |
 | **Logging with a live preview** | **Flextime trend with limits and recommendations** |
 | ![New entry (remote, office or mixed) with the flextime preview](screenshots/03-new-entry-with-preview.png) | ![Flextime trend with the 35/40/60 h zones](screenshots/04-flextime-trend.png) |
+| **Times to the second, decimal hours (industrial time) in one click** | |
+| ![Entry list with times to the second, decimal hours per day, the exact duration and the remote and office split of mixed days](screenshots/05-entries-industrial-time.png) | |
 
 ## How to get the program for each platform
 
@@ -56,6 +58,7 @@ working directory when run from source).
 ## Features
 
 - Record working time (date, start, end, break, remote hours), edit, delete, overlap detection, break rules (ArbZG)
+- Times to the second (`HH:MM:SS`, break `MM:SS`, remote share `H:MM:SS`); every entry shows its decimal hours (industrial time), the exact duration and, on mixed days, the remote and office split; one click copies a value
 - Monthly overview with soll hours, remote limit and quota; choose any month to look at
 - Close a month into the **history**: sorted, months over the remote limit have a **red background**
 - **Final report** by quarter with rating (up to 90 % of the limit good, up to 100 % tight, above exceeded)
