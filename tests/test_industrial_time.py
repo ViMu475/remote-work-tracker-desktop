@@ -42,7 +42,7 @@ def run(expr, lang='de', extra=''):
     js = _js()
     script = '\n'.join([f'let trackerState = {{language: {json.dumps(lang)}}};', _translations(js),
                         *(_function(js, n) for n in PURE), extra, f'console.log(JSON.stringify({expr}));'])
-    out = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True).stdout.strip()
+    out = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, encoding='utf-8', check=True).stdout.strip()
     return json.loads(out)
 
 
@@ -228,7 +228,7 @@ def copy(clipboard, exec_ok=True):
         'async ' + _function(js, 'copyIz'),
         "copyIz({getAttribute: () => '8,26', focus() {}}).then(() => console.log(JSON.stringify(log)));",
     ])
-    return json.loads(subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True).stdout)
+    return json.loads(subprocess.run(['node', '-'], input=script, capture_output=True, text=True, encoding='utf-8', check=True).stdout)
 
 
 class TestCopy:

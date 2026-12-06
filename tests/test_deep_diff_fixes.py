@@ -253,7 +253,7 @@ class TestFrontEndSeconds:
         assert is_over_quota(m) is over
         script = (_function(_js(), 'hoursToSeconds') + _function(_js(), 'centiHours') + _function(_js(), 'isOverQuota')
                   + f'\nconsole.log(isOverQuota({json.dumps(m)}));')
-        out = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True).stdout.strip()
+        out = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, encoding='utf-8', check=True).stdout.strip()
         assert out == ('true' if over else 'false')
 
     def test_entry_preview_starts_from_the_exact_balance(self):
@@ -281,7 +281,7 @@ class TestFrontEndSeconds:
                                          'formNetHours', 'dayFlexContribution', 'flexAfterForm')),
             'const r = flexAfterForm(); console.log(Math.round(r.after * 3600));',
         ])
-        out = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True).stdout.strip()
+        out = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, encoding='utf-8', check=True).stdout.strip()
         assert int(out) == after_s
 
 
