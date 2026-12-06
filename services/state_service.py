@@ -15,7 +15,7 @@ from services.calculation import (
     calculate_net_hours,
     soll_sekunden_monat,
 )
-from services.timeexact import entry_net_seconds, entry_remote_seconds, hours_exact, ratio
+from services.timeexact import entry_net_seconds, entry_remote_seconds, hours_exact, ratio, round_half_away
 
 class StateService:
     def __init__(self, data_file=Config.DATA_FILE):
@@ -230,7 +230,7 @@ class StateService:
         soll_seconds = soll_sekunden_monat(view_year, view_month_num, state['soll_stunden_pro_tag'])
         soll = hours_exact(soll_seconds)
         quote = state['individuelle_quote_prozent']
-        max_remote = hours_exact(soll_seconds * Fraction(quote) / 100)
+        max_remote = hours_exact(round_half_away(soll_seconds * Fraction(str(quote)) / 100))
 
         state['current_month_data']['soll_stunden_gesamt'] = soll
         state['current_month_data']['max_remote_stunden'] = max_remote
@@ -259,7 +259,7 @@ class StateService:
         soll_seconds = soll_sekunden_monat(state['aktuelles_jahr'], monat_nummer, state['soll_stunden_pro_tag'])
         soll = hours_exact(soll_seconds)
         quote = state['individuelle_quote_prozent']
-        max_remote = hours_exact(soll_seconds * Fraction(quote) / 100)
+        max_remote = hours_exact(round_half_away(soll_seconds * Fraction(str(quote)) / 100))
 
         state['aktueller_monat'] = monat_name
 

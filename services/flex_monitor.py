@@ -276,9 +276,21 @@ def compute(state, today=None):
     flex_days = None
     if exceeds(end_if_target, limit_s):
         need = end_if_target - limit_s
-        count = -(-need // per_day_s) if per_day_s > 0 else 0
-        flex_days = {'need': hours(need), 'days': count, 'possible': count <= len(open_days),
-                     'end_balance': hours(end_if_target - count * per_day_s)}
+        targets = sorted((target_seconds(d, per_day) for d in open_days), reverse=True)
+        saved, used, possible = 0, 0, False
+        for t in targets:
+            saved += t
+            used += 1
+            if not exceeds(end_if_target - saved, limit_s):
+                possible = True
+                break
+        if possible:
+            flex_days = {'need': hours(need), 'days': used, 'possible': True,
+                         'end_balance': hours(end_if_target - saved)}
+        else:
+            count = -(-need // per_day_s) if per_day_s > 0 else 0
+            flex_days = {'need': hours(need), 'days': count, 'possible': False,
+                         'end_balance': hours(end_if_target - count * per_day_s)}
 
     # 4. informing the supervisor: required as soon as the balance really is above the limit
     must_inform = exceeds(current, limit_s)
@@ -291,7 +303,7 @@ def compute(state, today=None):
         cap_info = {'over_now': hours(current - cap_s)}
     negative = None
     if falls_below(end_if_target, -neg_yellow_s) or falls_below(current, -neg_yellow_s):
-        need = max(0, -neg_yellow_s - end_if_target)
+        need = (-neg_yellow_s - end_if_target) if falls_below(end_if_target, -neg_yellow_s) else 0
         room_up = sum(MAX_CREDIT_SECONDS - target_seconds(d, per_day) for d in open_days)
         negative = {'status': flex_service.status(hours_exact(current)), 'need': hours(need),
                     'per_day': hours(ratio(need, len(open_days))) if open_days else None,

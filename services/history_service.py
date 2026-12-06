@@ -9,7 +9,7 @@ from config import Config
 from fractions import Fraction
 
 from services.calculation import get_quartal_for_month, soll_sekunden_monat
-from services.timeexact import entry_net_seconds, entry_remote_seconds, hours_exact, hours_to_seconds, ratio
+from services.timeexact import entry_net_seconds, entry_remote_seconds, hours_exact, hours_to_seconds, ratio, round_half_away
 
 MIN_MONTHS_FOR_QUARTER_SUMMARY = 3
 
@@ -68,7 +68,7 @@ def build_month_record(state, month_name, year, quote=None):
         'soll_stunden_gesamt': hours_exact(soll),
         'ist_remote_stunden_laufend': hours_exact(remote),
         'ist_arbeitszeit_laufend': hours_exact(netto),
-        'max_remote_stunden': hours_exact(soll * Fraction(quote) / 100),
+        'max_remote_stunden': hours_exact(round_half_away(soll * Fraction(str(quote)) / 100)),
         'individuelle_quote': quote,
         'tatsaechliche_remote_quote': float(ratio(remote, soll) * 100) if soll > 0 else 0,
         'quartal': get_quartal_for_month(month_name, year),

@@ -6,7 +6,7 @@ from fractions import Fraction
 from config import Config
 from services.timeexact import (
     SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE, clock_to_seconds, hours_exact, hours_to_seconds,
-    minutes_to_seconds,
+    minutes_to_seconds, round_half_away,
 )
 
 _HHMM = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]')
@@ -146,18 +146,22 @@ def calculate_net_hours(start_time: str, end_time: str, pause_minutes: float):
         end_sec += SECONDS_PER_DAY
 
     gross_seconds = end_sec - start_sec
-    net_seconds = gross_seconds - minutes_to_seconds(pause_minutes)
-    pause_hours = pause_minutes / 60
+    pause_seconds = minutes_to_seconds(pause_minutes)
+    net_seconds = gross_seconds - pause_seconds
+    pause_hours = pause_seconds / SECONDS_PER_HOUR
 
     statutory_pause = 0
+    statutory_pause_seconds = 0
     if gross_seconds >= 9 * SECONDS_PER_HOUR:
         statutory_pause = 0.75
+        statutory_pause_seconds = 45 * SECONDS_PER_MINUTE
     elif gross_seconds >= 6 * SECONDS_PER_HOUR:
         statutory_pause = 0.5
+        statutory_pause_seconds = 30 * SECONDS_PER_MINUTE
 
     pause_warning_de = None
     pause_warning_en = None
-    if Fraction(statutory_pause) * SECONDS_PER_HOUR > pause_exact:
+    if statutory_pause_seconds > pause_seconds:
         de = lambda hours: f'{hours:.2f}'.replace('.', ',')          # German decimal comma
         pause_warning_de = f"WARNUNG (ArbZG): Pause ({de(pause_hours)}h) < gesetzl. Minimum ({de(statutory_pause)}h)!"
         pause_warning_en = f"WARNING (Working Hours Act): Break ({pause_hours:.2f}h) < legal minimum ({statutory_pause:.2f}h)!"
@@ -209,7 +213,13 @@ def assign_statement_breaks(sessions):
         return []
     ordered = sorted(spans)
     work = sum(e - s for s, e in ordered)
-    gaps = sum(max(0, ordered[i + 1][0] - ordered[i][1]) for i in range(len(ordered) - 1))
+    gaps = 0
+    max_end = ordered[0][1]
+    for s, e in ordered[1:]:
+        if s > max_end:
+            gaps += s - max_end
+        if e > max_end:
+            max_end = e
     longest_block = max(e - s for s, e in spans)
     deduction = statement_break_minutes(work, gaps, longest_block)
     lengths = [e - s for s, e in spans]
@@ -241,7 +251,7 @@ def soll_sekunden_monat(jahr: int, monat: int, soll_stunden_pro_tag: float) -> i
         wochentag = date.weekday()
 
         if 0 <= wochentag <= 4 and datum_string not in Config.BAYERN_FEIERTAGE:
-            seconds += round(per_day * Fraction(SPECIAL_DAY_FACTOR.get((monat, tag), 1.0)))
+            seconds += round_half_away(per_day * Fraction(SPECIAL_DAY_FACTOR.get((monat, tag), 1.0)))
 
     return seconds
 

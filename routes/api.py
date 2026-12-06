@@ -808,10 +808,9 @@ def switch_month():
     state['aktuelles_jahr'] = next_year
     state['current_quartal'] = get_quartal_for_month(next_month, next_year)
 
-    quartal_monate = Config.QUARTALS_PLANUNG.get(completed_month['quartal'], [])
     quartal_msg = None
 
-    if history_changed and (closing_month == quartal_monate[-1] if quartal_monate else False):
+    if history_changed and closing_index in (2, 5, 8, 11):
         abgeschlossenes_quartal = completed_month['quartal']
         summary = update_quarter_summary(state['monatliche_historie'], abgeschlossenes_quartal)
 

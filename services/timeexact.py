@@ -29,6 +29,20 @@ def _round_half_away(value):
     return sign * math.floor(abs(value) + Fraction(1, 2))
 
 
+round_half_away = _round_half_away
+
+
+def _decimal_exact(value):
+    """Decimal-faithful exact Fraction for statement/display floats ('1.005' -> 1005/1000, not binary float noise)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (Fraction, int)):
+        return Fraction(value)
+    if isinstance(value, float) and math.isfinite(value):
+        return Fraction(str(value))
+    return None
+
+
 def _exact(value, allow_str=False):
     """The value as an exact Fraction, or None for anything that is not a finite number (bool and None included)."""
     if isinstance(value, bool):
@@ -60,8 +74,14 @@ def minutes_to_seconds(value, default=0):
 
 def statement_hours_to_seconds(value, default=0):
     """Hours of a statement (2 decimals, authoritative) as seconds: 41.50 h -> 149400 s, -0.01 h -> -36 s."""
-    exact = _exact(value)
+    exact = _decimal_exact(value)
     return default if exact is None else _round_half_away(exact * 100) * CENTI_HOUR
+
+
+def statement_round2(value):
+    """Round a finite decimal hour value once to 2 decimals, half away from zero (matches Android round2Decimal)."""
+    exact = _decimal_exact(value)
+    return None if exact is None else _round_half_away(exact * 100) / 100.0
 
 
 def at_statement_resolution(seconds):

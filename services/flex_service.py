@@ -6,7 +6,7 @@ during the month (`aktuell`) and the balance at the end of the month (`gesamt`).
 months are not touched by this.
 """
 from config import Config
-from services.timeexact import exceeds, falls_below, hours_to_seconds
+from services.timeexact import exceeds, falls_below, hours_to_seconds, statement_round2
 
 MONTH_NAMES = list(Config.MONATS_NUMMERN)
 FIELDS = ('vorperiode', 'aktuell', 'gesamt')
@@ -56,7 +56,7 @@ def _hours(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     value = float(value)
-    return round(value, 2) if abs(value) < MAX_ABS_HOURS else None
+    return statement_round2(value) if abs(value) < MAX_ABS_HOURS else None
 
 
 def clean_entry(raw):
