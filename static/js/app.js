@@ -1660,12 +1660,11 @@ function updateUI() {
     renderFlexMonitor();
     updateFlexPreview();
 
-    const rawVerbleibend = (data.max_remote_stunden || 0) - (data.ist_remote_stunden_laufend || 0);
-    const verbleibendEl = document.getElementById('display-verbleibend');
-    const displayVerbleibend = Math.max(0, rawVerbleibend);
-    verbleibendEl.textContent = `${nf(displayVerbleibend, 2)}h`;
-
+    // the remaining hours are the difference of the shown values (2 decimals), like the overview and the Android app
     const shownRoom = centiHours(data.max_remote_stunden) - centiHours(data.ist_remote_stunden_laufend);   // 2 decimals
+    const verbleibendEl = document.getElementById('display-verbleibend');
+    verbleibendEl.textContent = `${nf(Math.max(0, shownRoom) / 100, 2)}h`;
+
     if (shownRoom < 0) {
         verbleibendEl.className = 'kpi kpi-err';
     } else if (shownRoom < 1000) {

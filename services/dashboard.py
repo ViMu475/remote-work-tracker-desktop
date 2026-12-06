@@ -162,12 +162,13 @@ def quota(month_data, quote):
     remote = hours_to_seconds(_num(data.get('ist_remote_stunden_laufend')))
     quote = _num(data.get('individuelle_quote', quote)) or _num(quote)
     max_remote = hours_to_seconds(_num(data.get('max_remote_stunden'))) or hours_to_seconds(ratio(target * Fraction(quote), 100 * 3600))
-    room = max_remote - remote
-    # the traffic light is decided on the shown values (2 decimals, like final_report.is_over_quota)
+    # the room and its traffic light are the difference of the shown values (2 decimals, like
+    # final_report.is_over_quota): 65,60 h - 16,96 h = 48,64 h, also when the remote hours are exactly 16,955 h
+    # (the exact difference 48,645 h would show 48,65 next to 65,60 and 16,96; the Android app shows 48,64)
     shown_room = at_statement_resolution(max_remote) - at_statement_resolution(remote)
     status = 'err' if shown_room < 0 else ('warn' if shown_room < REMOTE_WARN_HOURS * 3600 else 'ok')
     return {'used_pct': rounded(ratio(remote, target) * 100) if target > 0 else 0.0, 'quota': round(quote, 2),
-            'remote': hours(remote), 'max_remote': hours(max_remote), 'room': hours(room), 'status': status}
+            'remote': hours(remote), 'max_remote': hours(max_remote), 'room': hours(shown_room), 'status': status}
 
 
 def month_hours(state, year, month, today=None):

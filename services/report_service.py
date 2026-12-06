@@ -1,7 +1,7 @@
 import io
 
 from config import Config
-from services.timeexact import entry_net_seconds, entry_remote_seconds, hours, minutes_to_seconds
+from services.timeexact import entry_net_seconds, entry_remote_seconds, hours, hours_to_seconds, minutes_to_seconds
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas as pdf_canvas
@@ -35,6 +35,12 @@ def _de_date(iso):
 
 def _number(value, language, digits=2):
     return _de(value, digits) if language == 'de' else f'{value:.{digits}f}'
+
+
+def _hours_text(value, language):
+    """Hours of the summary with 2 decimals, decided on the exact seconds like everywhere else (16,955 h -> 16,96;
+    formatting the float would give 16,95)."""
+    return _number(float(hours(hours_to_seconds(value))), language)
 
 
 def _pause(minutes, language):
@@ -83,11 +89,11 @@ class ReportService:
 
         c.setFont("Helvetica", 11)
         lines = [
-            f"{tx['soll']}: {_number(month_data['soll_stunden_gesamt'], language)}",
-            f"{tx['ist']}: {_number(month_data['ist_arbeitszeit_laufend'], language)}",
-            f"{tx['remote']}: {_number(month_data['ist_remote_stunden_laufend'], language)}",
+            f"{tx['soll']}: {_hours_text(month_data['soll_stunden_gesamt'], language)}",
+            f"{tx['ist']}: {_hours_text(month_data['ist_arbeitszeit_laufend'], language)}",
+            f"{tx['remote']}: {_hours_text(month_data['ist_remote_stunden_laufend'], language)}",
             f"{tx['quote']}: {_number(month_data['individuelle_quote'], language, 0)}%",
-            f"{tx['max']}: {_number(month_data['max_remote_stunden'], language)}",
+            f"{tx['max']}: {_hours_text(month_data['max_remote_stunden'], language)}",
         ]
         for line in lines:
             c.drawString(2*cm, y, line)
