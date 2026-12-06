@@ -179,7 +179,7 @@ class TestFlexAdvice:
 # ── 3. front end equals the server ────────────────────────────────────────────────────────────────────────
 
 def _node(script):
-    return subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True).stdout.strip()
 
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='node not installed')

@@ -71,7 +71,7 @@ def _shown(entries):
     js = _js()
     script = '\n'.join(["let trackerState = {language: 'de'};", _translations(js), *(_function(js, n) for n in PURE),
                         f'console.log(JSON.stringify({SHOWN}({json.dumps(entries)})));'])
-    return json.loads(subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout)
+    return json.loads(subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True).stdout)
 
 
 def build_table(client):
