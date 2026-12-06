@@ -279,7 +279,7 @@ class TestEntryApi:
         post(client, '08:06:17', '17:21:42', 60)
         text = client.get('/api/export/daily_csv').get_data().decode('utf-8-sig')
         row = next(r for r in csv.reader(io.StringIO(text)) if r and r[0] == DAY)
-        assert row[1:6] == ['08:06:17', '17:21:42', '60.0', '8.26', '8.26']
+        assert row[1:6] == ['08:06:17', '17:21:42', '60', '8.26', '8.26']
 
     def test_statement_import_stays_in_whole_minutes(self, client):
         resp = client.post('/api/pdf/import', json={'sessions': [

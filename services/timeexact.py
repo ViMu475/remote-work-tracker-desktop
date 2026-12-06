@@ -14,6 +14,7 @@ whose hours were stored rounded the exact time follows from the entry's start, e
 import math
 import re
 from fractions import Fraction
+from decimal import Decimal
 
 SECONDS_PER_MINUTE = 60
 SECONDS_PER_HOUR = 3600
@@ -220,6 +221,26 @@ def parse_break_minutes(value):
     if number is None:
         raise ValueError(f'invalid break: {value!r}')
     return number
+
+
+def break_csv_text(value):
+    """The break for the CSV export: whole minutes as before ('30'), with seconds as 'M:SS' ('30:20'); a value that
+    is no whole number of seconds (typed earlier as '45,123') stays as stored. Same as Android's pauseFieldText."""
+    try:
+        minutes = float(value)
+    except (TypeError, ValueError):
+        return '' if value is None else str(value)
+    if not math.isfinite(minutes):
+        return str(value)
+    exact = minutes * SECONDS_PER_MINUTE
+    if abs(exact - round(exact)) > 1e-6:
+        text = format(Decimal(repr(minutes)), 'f')
+        return text[:-2] if text.endswith('.0') else text
+    seconds = int(round(exact))
+    sign, seconds = ('-', -seconds) if seconds < 0 else ('', seconds)
+    if seconds % SECONDS_PER_MINUTE == 0:
+        return f'{sign}{seconds // SECONDS_PER_MINUTE}'
+    return f'{sign}{seconds // SECONDS_PER_MINUTE}:{seconds % SECONDS_PER_MINUTE:02d}'
 
 
 def parse_hours_input(value):

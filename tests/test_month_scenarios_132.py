@@ -516,8 +516,9 @@ class TestS6MonthsAndExports:
             run_s1(Driver(december))
             csv_text = december.get('/api/export/daily_csv').data.decode('utf-8-sig')
             report = december.get('/api/report/monthly_pdf').data
-        assert '2026-12-03,07:15:30,11:45:15,0.0,4.5,4.5' in csv_text
-        assert '2026-12-04,07:58:41,16:43:05,' in csv_text and ',4.21,8.23' in csv_text
+        assert '2026-12-03,07:15:30,11:45:15,0,4.5,4.5' in csv_text
+        assert '2026-12-03,12:30,16:47:44,15:30,' in csv_text                  # break with seconds as M:SS
+        assert '2026-12-04,07:58:41,16:43:05,30:20,4.21,8.23' in csv_text
         with pdfplumber.open(io.BytesIO(report)) as pdf:
             text = '\n'.join(p.extract_text() or '' for p in pdf.pages)
         assert '04.12.2026: 07:58:41-16:43:05 Pause 30:20 min | Remote 4,21h | Gesamt 8,23h' in text

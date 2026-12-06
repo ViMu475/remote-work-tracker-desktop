@@ -962,7 +962,7 @@ def export_daily_csv():
         ['datum', 'startTime', 'endTime', 'pauseMinutes', 'remoteStundenHeute', 'totalStundenHeute', 'pauseWarning'])
     for r in records:
         writer.writerow([
-            r.get('datum', ''), r.get('startTime', ''), r.get('endTime', ''), r.get('pauseMinutes', 0),
+            r.get('datum', ''), r.get('startTime', ''), r.get('endTime', ''), timeexact.break_csv_text(r.get('pauseMinutes', 0)),
             # hours rounded to 2 decimals for the reader, decided on the exact seconds (services/timeexact.py)
             timeexact.hours(timeexact.entry_remote_seconds(r, allow_str=True)),
             timeexact.hours(timeexact.entry_net_seconds(r, allow_str=True)),

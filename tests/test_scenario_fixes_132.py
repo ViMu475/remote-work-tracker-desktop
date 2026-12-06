@@ -100,3 +100,16 @@ class TestBreakWarningWithSeconds:
         assert r['success'] and 'Pause (0:29:59h)' in r['message']
         entry = r['state']['daily_records']['2026-03-10'][-1]
         assert entry['pauseWarningDe'].endswith('Pause (0:29:59h) < gesetzl. Minimum (0,50h)!')
+
+
+class TestBreakInTheCsv:
+    """CSV export (1.3.3): a break with seconds is written as 'M:SS' ('30:20'), whole minutes stay a number ('30')."""
+
+    @pytest.mark.parametrize('stored, text', [
+        (30, '30'), (30.0, '30'), (0, '0'), (0.0, '0'), ('45', '45'),
+        (30 + 20 / 60, '30:20'), (45.5, '45:30'), (29 + 59 / 60, '29:59'), (90.0, '90'), (1 / 60, '0:01'),
+        (59 / 60, '0:59'), (45.123, '45.123'), (None, ''), ('abc', 'abc'),
+    ])
+    def test_break_text(self, stored, text):
+        from services.timeexact import break_csv_text
+        assert break_csv_text(stored) == text
