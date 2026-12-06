@@ -1,0 +1,5 @@
+# Optional: the MCP server (mcp_server.py) for AI agents. Not needed by the app or the packaged build.
+# Install into a separate venv:  python3 -m venv ~/.venvs/rw-mcp && ~/.venvs/rw-mcp/bin/pip install -r requirements-mcp.txt
+# Tested with mcp 1.25, 1.30 (FastMCP) and 2.3 (MCPServer); older 1.x releases fail with current pydantic.
+mcp>=1.25,<3
+httpx>=0.27
