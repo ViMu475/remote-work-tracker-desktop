@@ -50,30 +50,15 @@ class TestPeriodSource:
         assert (r['structure']['year'], r['structure']['month']) == (2026, 3)     # frozen system date
 
 
-class TestNoAiUpload:
-    def fake_service(self, text):
+class TestNoUpload:
+    def test_without_pdfplumber_nothing_is_read_and_nothing_sent(self):
         service = PDFService()
-        service.model = MagicMock()                                 # as if a Google API key were configured
-        return service
-
-    def test_ai_is_used_by_default_when_the_local_parser_finds_nothing(self):
-        service = self.fake_service('nothing useful')
-        with patch.object(pdf_module, 'pdfplumber', None, create=True), \
-                patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', False), \
-                patch.object(service, '_analyze_with_gemini', return_value={'success': True, 'sessions': []}) as gemini:
-            service.analyze_pdf('/x/a.pdf')
-        gemini.assert_called_once()
-
-    def test_ai_is_never_used_when_it_is_switched_off(self):
-        service = self.fake_service('nothing useful')
-        with patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', False), \
-                patch.object(service, '_analyze_with_gemini') as gemini:
-            result = service.analyze_pdf('/x/a.pdf', allow_ai=False)
-        gemini.assert_not_called()
+        with patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', False):
+            result = service.analyze_pdf('/x/a.pdf')
         assert result['success'] is False and result['sessions'] == []
 
-    def test_local_parsing_that_finds_no_sessions_does_not_fall_back_to_ai_when_it_is_off(self):
-        service = self.fake_service('no bookings in here')
+    def test_local_parsing_that_finds_no_sessions_reports_could_not_read(self):
+        service = PDFService()
         fake_plumber = MagicMock()
         page = MagicMock()
         page.extract_text.return_value = 'no bookings in here'
@@ -83,8 +68,6 @@ class TestNoAiUpload:
         pdf.__exit__.return_value = False
         fake_plumber.open.return_value = pdf
         with patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', True), \
-                patch.object(pdf_module, 'pdfplumber', fake_plumber, create=True), \
-                patch.object(service, '_analyze_with_gemini') as gemini:
-            result = service.analyze_pdf('/x/a.pdf', allow_ai=False)
-        gemini.assert_not_called()
-        assert result['success'] is False
+                patch.object(pdf_module, 'pdfplumber', fake_plumber, create=True):
+            result = service.analyze_pdf('/x/a.pdf')
+        assert result == {'success': False, 'message': 'Could not extract sessions from PDF.', 'sessions': []}

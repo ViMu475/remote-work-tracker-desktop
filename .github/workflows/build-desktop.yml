@@ -9,11 +9,6 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      bundle_gemini:
-        description: 'Bundle the Gemini PDF fallback (larger program, sends statements to Google when used)'
-        type: boolean
-        default: false
 
 jobs:
   privacy:
@@ -59,8 +54,6 @@ jobs:
         run: python -m pytest -q -o addopts=""
 
       - name: Build the program
-        env:
-          RW_BUNDLE_GEMINI: ${{ inputs.bundle_gemini && '1' || '0' }}
         run: pyinstaller RemoteWorkTracker.spec --noconfirm --clean
 
       - name: Smoke test of the built program

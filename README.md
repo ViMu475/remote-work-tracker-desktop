@@ -51,8 +51,8 @@ python app.py                       # http://127.0.0.1:5000
 
 Settings (environment variables, all optional): `PORT` (default 5000), `HOST` (default `127.0.0.1`, the program
 listens on the local computer only), `RW_NO_BROWSER=1` (do not open the browser), `RW_DATA_FILE` (where the state file
-lives), `RW_DEBUG=1` (Flask debugger, only on the local computer), `GOOGLE_API_KEY` (optional PDF fallback, see
-[PRIVACY.md](PRIVACY.md)). The data is stored in `tracker_state.json` (next to the program file, or in the
+lives), `RW_DEBUG=1` (Flask debugger, only on the local computer). Time statements are read only on this computer and never
+uploaded (see [PRIVACY.md](PRIVACY.md)). The data is stored in `tracker_state.json` (next to the program file, or in the
 working directory when run from source).
 
 ## Features

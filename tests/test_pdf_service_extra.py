@@ -1,11 +1,9 @@
-"""Additional PDFService tests: header formats, fallbacks, error paths, Gemini.
+"""Additional PDFService tests: header formats, fallbacks, error paths.
 
-pdfplumber and the Gemini client are replaced with fakes, so no real PDF,
-network access or API key is needed. The date is frozen by conftest.py
+pdfplumber is replaced with a fake, so no real PDF is needed. The date is frozen by conftest.py
 (2026-03-15).
 """
 
-import json
 import os
 import sys
 from unittest.mock import MagicMock, patch
@@ -38,8 +36,7 @@ def _parse(text, path='/tmp/report.pdf'):
 
 @pytest.fixture
 def svc():
-    with patch.object(pdf_module.Config, 'GOOGLE_API_KEY', None):
-        return PDFService()
+    return PDFService()
 
 
 # ── Header formats ────────────────────────────────────────────────────
@@ -177,99 +174,26 @@ class TestSessionExtraction:
 class TestAnalyzeRouting:
     def test_local_result_is_used_when_sessions_found(self, svc):
         local = {'success': True, 'sessions': [{'date': '2025-07-01'}], 'message': 'ok'}
-        with patch.object(svc, '_parse_sap_timestatement', return_value=local), \
-             patch.object(svc, '_analyze_with_gemini') as gemini:
+        with patch.object(svc, '_parse_sap_timestatement', return_value=local):
             assert svc.analyze_pdf('x.pdf') is local
-        gemini.assert_not_called()
 
-    def test_gemini_used_when_local_finds_nothing(self, svc):
-        svc.model = MagicMock()
-        empty = {'success': True, 'sessions': [], 'message': ''}
-        remote = {'success': True, 'sessions': [{'date': '2025-07-01'}], 'message': 'g'}
-        with patch.object(svc, '_parse_sap_timestatement', return_value=empty), \
-             patch.object(svc, '_analyze_with_gemini', return_value=remote) as gemini:
-            assert svc.analyze_pdf('x.pdf') is remote
-        gemini.assert_called_once_with('x.pdf')
-
-    def test_nothing_found_and_no_gemini(self, svc):
+    def test_nothing_found_is_not_readable(self, svc):
         empty = {'success': True, 'sessions': [], 'message': ''}
         with patch.object(svc, '_parse_sap_timestatement', return_value=empty):
             r = svc.analyze_pdf('x.pdf')
         assert r['success'] is False
         assert 'Could not extract' in r['message']
 
-    def test_no_parser_available_at_all(self, svc):
-        with patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', False):
+    def test_local_error_is_not_readable(self, svc):
+        failed = {'success': False, 'sessions': [], 'message': 'Error parsing PDF locally: broken'}
+        with patch.object(svc, '_parse_sap_timestatement', return_value=failed):
             r = svc.analyze_pdf('x.pdf')
+        assert r == {'success': False, 'message': 'Could not extract sessions from PDF.', 'sessions': []}
+
+    def test_no_parser_available_at_all(self, svc):
+        with patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', False), \
+             patch.object(svc, '_parse_sap_timestatement') as parse:
+            r = svc.analyze_pdf('x.pdf')
+        parse.assert_not_called()
         assert r['success'] is False
         assert 'No PDF parsing method available' in r['message']
-
-    def test_gemini_only_when_pdfplumber_missing(self, svc):
-        svc.model = MagicMock()
-        remote = {'success': True, 'sessions': [], 'message': 'g'}
-        with patch.object(pdf_module, 'PDFPLUMBER_AVAILABLE', False), \
-             patch.object(svc, '_analyze_with_gemini', return_value=remote):
-            assert svc.analyze_pdf('x.pdf') is remote
-
-
-# ── Gemini ────────────────────────────────────────────────────────────
-
-class TestGemini:
-    def _with_response(self, svc, text):
-        svc.model = MagicMock()
-        svc.model.generate_content.return_value = MagicMock(text=text)
-        with patch.object(pdf_module, 'genai', MagicMock(), create=True):
-            return svc._analyze_with_gemini('x.pdf')
-
-    def test_not_configured(self, svc):
-        r = svc._analyze_with_gemini('x.pdf')
-        assert r['success'] is False
-        assert 'not configured' in r['message']
-
-    def test_plain_json(self, svc):
-        payload = {'sessions': [{'date': '2025-07-01', 'start_time': '08:00',
-                                 'end_time': '16:00', 'is_remote': True}]}
-        r = self._with_response(svc, json.dumps(payload))
-        assert r['success'] is True
-        assert r['sessions'] == payload['sessions']
-        assert r['structure'] == {'method': 'gemini'}
-
-    def test_json_in_markdown_fence(self, svc):
-        r = self._with_response(svc, '```json\n{"sessions": [{"date": "2025-07-01"}]}\n```')
-        assert r['success'] is True
-        assert len(r['sessions']) == 1
-
-    def test_json_in_plain_fence(self, svc):
-        r = self._with_response(svc, '```\n{"sessions": []}\n```')
-        assert r['success'] is True
-        assert r['sessions'] == []
-
-    def test_invalid_json(self, svc):
-        r = self._with_response(svc, 'this is not json')
-        assert r['success'] is False
-        assert 'Gemini' in r['message']
-
-    def test_api_error(self, svc):
-        svc.model = MagicMock()
-        svc.model.generate_content.side_effect = RuntimeError('quota exceeded')
-        with patch.object(pdf_module, 'genai', MagicMock(), create=True):
-            r = svc._analyze_with_gemini('x.pdf')
-        assert r['success'] is False
-        assert 'quota exceeded' in r['message']
-
-
-# ── Construction ──────────────────────────────────────────────────────
-
-class TestConstruction:
-    def test_model_created_when_api_key_is_set(self):
-        genai = MagicMock()
-        with patch.object(pdf_module, 'GEMINI_AVAILABLE', True), \
-             patch.object(pdf_module, 'genai', genai, create=True), \
-             patch.object(pdf_module.Config, 'GOOGLE_API_KEY', 'test-key'):
-            service = PDFService()
-        genai.configure.assert_called_once_with(api_key='test-key')
-        assert service.model is genai.GenerativeModel.return_value
-
-    def test_no_model_without_api_key(self):
-        with patch.object(pdf_module.Config, 'GOOGLE_API_KEY', None):
-            assert PDFService().model is None

@@ -10,7 +10,6 @@ imported, names, addresses, personnel numbers and e-mail addresses). This reposi
 | Time statements and every other **PDF** (`*.pdf`) | contain private addresses and personal data | `.gitignore`, privacy guard |
 | Screenshots and images, CSV/Excel/Word exports | show real working times or addresses | `.gitignore`, privacy guard (only exception: README images with fictional demo data in `screenshots/`, `NN-name.png`, at most 1 MB) |
 | `tracker_state*.json`, backups (`remote_tracker_backup*`, `daily_records_*`) | the person's working times | `.gitignore`, privacy guard |
-| `.env` (contains `GOOGLE_API_KEY`) | secret | `.gitignore`, privacy guard |
 | Private documentation (`docs/`), `.mcp.json` | local paths, user names, PDFs | `.gitignore` |
 | Real statements for local testing | personal data | put them in `tests/real_statements/` (ignored by Git); the tests use them only if present |
 
@@ -34,12 +33,10 @@ file that was once committed stays readable in old commits; rewrite the history 
 * Everything is stored **locally** in `tracker_state.json` (next to the program, or where `RW_DATA_FILE` points). There is
   no account, no server of the author, no telemetry.
 * The program listens on `127.0.0.1` only. Stopping it through the user interface needs a per-run token.
-* Importing a time statement reads the PDF **on the computer** (pdfplumber). Only the optional **Gemini fallback**
-  (used when the local parser finds nothing and `GOOGLE_API_KEY` is set) uploads the PDF to Google's API. That would
-  transfer personal data to a third party: leave `GOOGLE_API_KEY` unset unless you have a legal basis and, where needed, a
-  data-processing agreement. The prebuilt programs do **not** contain the Gemini code unless built with
-  `RW_BUNDLE_GEMINI=1`. The **import of several statements at once** never uses the Gemini fallback: it only reads the
-  PDFs with the local parser (`allow_ai=False`), whatever `GOOGLE_API_KEY` is set to.
+* Importing a time statement (one or several at once) reads the PDF **only on the computer** (pdfplumber). Nothing is
+  uploaded: the program has no AI service, no cloud parser and no other external fallback. If the local parser cannot
+  read a PDF, the import reports "could not read" and stores nothing. `tests/test_no_external_upload.py` makes sure that
+  no such code or dependency comes back, and that reading an unreadable PDF opens no network connection.
 * Deleting the data: delete `tracker_state.json` (or use "delete all" / "clear history" in the program).
 
 ## Rules for contributors

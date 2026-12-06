@@ -513,8 +513,7 @@ def analyze_pdf_batch():
                 if os.path.getsize(path) > MAX_STATEMENT_BYTES:
                     reports.append(failed_report(file.filename, 'file_too_large'))
                     continue
-                # allow_ai=False: a statement is never sent to an external service by the batch import
-                reports.append(review_statement(pdf_service.analyze_pdf(path, allow_ai=False), file.filename))
+                reports.append(review_statement(pdf_service.analyze_pdf(path), file.filename))
             except Exception as e:
                 print(f"ERROR in analyze_pdf_batch ({file.filename}): {e}")
                 reports.append(failed_report(file.filename, 'parse_failed', str(e)[:200]))
@@ -964,8 +963,8 @@ def export_daily_csv():
         writer.writerow([
             r.get('datum', ''), r.get('startTime', ''), r.get('endTime', ''), timeexact.break_csv_text(r.get('pauseMinutes', 0)),
             # hours rounded to 2 decimals for the reader, decided on the exact seconds (services/timeexact.py)
-            timeexact.hours(timeexact.entry_remote_seconds(r, allow_str=True)),
-            timeexact.hours(timeexact.entry_net_seconds(r, allow_str=True)),
+            f'{timeexact.hours(timeexact.entry_remote_seconds(r, allow_str=True)):.2f}',
+            f'{timeexact.hours(timeexact.entry_net_seconds(r, allow_str=True)):.2f}',
             '' if r.get('source') == 'pdf_import' else r.get('pauseWarning', '')
         ])
     csv_bytes = output.getvalue().encode('utf-8-sig')

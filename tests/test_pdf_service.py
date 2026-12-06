@@ -1,13 +1,11 @@
-"""Tests for PDFService: SAP parsing (local) and mocked Gemini fallback."""
+"""Tests for PDFService: local parsing of time statements (nothing is ever uploaded)."""
 
 import os
-import json
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 def _get_pdf_service():
-    """Import and instantiate PDFService inside function to avoid
-    module-level import errors if google.generativeai is not configured."""
+    """Import and instantiate PDFService inside the function (path set up for a plain pytest run)."""
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
     from services.pdf_service import PDFService
@@ -105,69 +103,22 @@ class TestNonexistentPDF:
         assert result['success'] is False
 
 
-# ── 6. Gemini fallback (mocked) ──────────────────────────────────────
+# ── 6. Nothing found locally: no external fallback ───────────────────
 
-class TestGeminiFallback:
-    @patch('services.pdf_service.genai', new_callable=MagicMock)
-    def test_gemini_fallback_when_local_finds_nothing(self, mock_genai):
-        """When _parse_sap_timestatement returns no sessions, analyze_pdf
-        should fall back to Gemini (mocked)."""
+class TestNoExternalFallback:
+    def test_local_finds_nothing_returns_could_not_read(self):
+        """When the local parser finds no sessions, analyze_pdf reports that the PDF could not be read."""
         svc = _get_pdf_service()
-
-        # Force Gemini to be "available" by assigning a mock model
-        mock_model = MagicMock()
-        svc.model = mock_model
-
-        fake_response = MagicMock()
-        fake_response.text = json.dumps({
-            "sessions": [
-                {"date": "2025-07-01", "start_time": "08:00",
-                 "end_time": "17:00", "is_remote": True}
-            ]
-        })
-        mock_model.generate_content.return_value = fake_response
-        mock_genai.upload_file.return_value = MagicMock()
-
-        # Patch local parser to return no sessions
         with patch.object(svc, '_parse_sap_timestatement', return_value={
             'success': True, 'message': '', 'sessions': []
         }):
             result = svc.analyze_pdf('/tmp/dummy.pdf')
 
-        assert result['success'] is True
-        assert len(result['sessions']) == 1
-        assert result['sessions'][0]['is_remote'] is True
+        assert result == {'success': False, 'message': 'Could not extract sessions from PDF.', 'sessions': []}
 
-
-# ── 7. Gemini markdown code block cleanup ─────────────────────────────
-
-class TestGeminiMarkdownCleanup:
-    @patch('services.pdf_service.genai', new_callable=MagicMock)
-    def test_markdown_code_blocks_stripped(self, mock_genai):
-        """Gemini sometimes wraps JSON in ```json ... ``` blocks."""
+    def test_service_has_no_remote_model(self):
         svc = _get_pdf_service()
-
-        mock_model = MagicMock()
-        svc.model = mock_model
-
-        raw_json = json.dumps({
-            "sessions": [
-                {"date": "2025-12-01", "start_time": "09:00",
-                 "end_time": "18:00", "is_remote": False}
-            ]
-        })
-        fake_response = MagicMock()
-        fake_response.text = f"```json\n{raw_json}\n```"
-        mock_model.generate_content.return_value = fake_response
-        mock_genai.upload_file.return_value = MagicMock()
-
-        # Go directly through Gemini path
-        result = svc._analyze_with_gemini('/tmp/dummy.pdf')
-
-        assert result['success'] is True
-        assert len(result['sessions']) == 1
-        assert result['sessions'][0]['date'] == '2025-12-01'
-        assert result['structure']['method'] == 'gemini'
+        assert not hasattr(svc, 'model')
 
 
 # ── 5. Day lines without a booking must not swallow the next day's continuation line ──

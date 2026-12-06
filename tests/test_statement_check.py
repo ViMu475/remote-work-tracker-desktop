@@ -315,6 +315,6 @@ class TestAlignmentWithTheKotlinApps:
     def test_a_statement_with_only_incomplete_bookings_can_still_be_analysed(self, tmp_path):
         pdf = _make_statement_pdf(tmp_path, 'TimeStatement_20310701_20310731.pdf',
                                   HEAD + ['02 WE Time Postings : At work 08:00 : 0,00 8,00 0,00 8,00- 0,00 ZA01'])
-        r = _get_pdf_service().analyze_pdf(pdf, allow_ai=False)
+        r = _get_pdf_service().analyze_pdf(pdf)
         assert r['success'] and r['sessions'] == []
         assert codes(check(r['day_info'], r['sessions'], r['messages'])) == [('2031-07-02', 'INCOMPLETE_BOOKING')]

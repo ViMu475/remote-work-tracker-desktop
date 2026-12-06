@@ -3,7 +3,6 @@
 # For Windows use build-windows.bat on a Windows PC or the GitHub workflow.
 #
 #   PYTHON=/path/to/python ./build.sh     # python with requirements-build.txt installed
-#   RW_BUNDLE_GEMINI=1 ./build.sh         # also bundle the Gemini PDF fallback
 set -euo pipefail
 cd "$(dirname "$0")"
 

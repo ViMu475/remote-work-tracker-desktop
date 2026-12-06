@@ -389,9 +389,8 @@ def _read_pdf(path: str):
 async def analyze_pdf(pdf_path: str) -> str:
     """Read one monthly time statement (PDF of the time recording system). Saves nothing. Check
     `success` (an unreadable PDF still answers HTTP 200 with success false) and `checks`, then pass the
-    whole answer to import_pdf_sessions(analysis=...). Note: if the app has GOOGLE_API_KEY set and its
-    local parser finds nothing, the app sends the PDF to an external AI service; analyze_pdf_batch never
-    does that.
+    whole answer to import_pdf_sessions(analysis=...). The PDF is
+    read only on this computer and never uploaded.
 
     Args:
         pdf_path: absolute path of the PDF on this computer

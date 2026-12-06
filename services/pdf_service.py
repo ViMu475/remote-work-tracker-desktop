@@ -1,8 +1,6 @@
 import os
 import re
-import json
 from datetime import datetime
-from config import Config
 from services.timeexact import hours_exact, statement_hours_to_seconds
 
 # Try to import pdfplumber for local parsing
@@ -12,14 +10,6 @@ try:
 except ImportError:
     PDFPLUMBER_AVAILABLE = False
     print("WARNING: pdfplumber not installed. Install with: pip install pdfplumber")
-
-# Try to import google.generativeai for AI-based parsing
-try:
-    import google.generativeai as genai
-    GEMINI_AVAILABLE = True
-except ImportError:
-    GEMINI_AVAILABLE = False
-    genai = None
 
 
 _NUM = r'(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(-)?'
@@ -136,41 +126,25 @@ def day_line_numbers(line):
 
 
 class PDFService:
-    def __init__(self):
-        self.model = None
-        if GEMINI_AVAILABLE and Config.GOOGLE_API_KEY:
-            genai.configure(api_key=Config.GOOGLE_API_KEY)
-            self.model = genai.GenerativeModel('gemini-2.0-flash')
-        else:
-            print("INFO: Gemini not configured. Using local PDF parsing (pdfplumber).")
+    """Reads time statements on this computer only (pdfplumber). A statement is never uploaded anywhere."""
 
-    def analyze_pdf(self, pdf_path, allow_ai=True):
+    def analyze_pdf(self, pdf_path):
         """
-        Analyze PDF and extract work sessions.
-        First tries local pdfplumber parsing for SAP TimeStatements.
-        Falls back to Gemini AI if local parsing fails or finds no sessions.
-        `allow_ai=False` keeps the document on this computer: the batch import never sends statements out.
+        Analyze PDF and extract work sessions with the local parser.
+        The document never leaves this computer: there is no external fallback.
         """
-        # Try local parsing first (faster, no API needed)
-        if PDFPLUMBER_AVAILABLE:
-            result = self._parse_sap_timestatement(pdf_path)
-            # also a statement whose bookings are all incomplete: the statement check reports them
-            if result['success'] and (result['sessions'] or any(
-                    d['incomplete'] or d['unread_lines'] for d in result.get('day_info') or [])):
-                return result
-            print(f"Local parsing found no sessions, trying Gemini...")
-
-        # Fall back to Gemini if available
-        if self.model and allow_ai:
-            return self._analyze_with_gemini(pdf_path)
-
-        # No method available
-        if not PDFPLUMBER_AVAILABLE and not (self.model and allow_ai):
+        if not PDFPLUMBER_AVAILABLE:
             return {
                 "success": False,
-                "message": "No PDF parsing method available. Install pdfplumber or configure Google API Key.",
+                "message": "No PDF parsing method available. Install pdfplumber.",
                 "sessions": []
             }
+
+        result = self._parse_sap_timestatement(pdf_path)
+        # also a statement whose bookings are all incomplete: the statement check reports them
+        if result['success'] and (result['sessions'] or any(
+                d['incomplete'] or d['unread_lines'] for d in result.get('day_info') or [])):
+            return result
 
         return {
             "success": False,
@@ -494,65 +468,5 @@ class PDFService:
             return {
                 "success": False,
                 "message": f"Error parsing PDF locally: {str(e)}",
-                "sessions": []
-            }
-
-    def _analyze_with_gemini(self, pdf_path):
-        """Analyze PDF using Gemini AI (fallback method)."""
-        if not self.model:
-            return {
-                "success": False,
-                "message": "Google API Key not configured.",
-                "sessions": []
-            }
-
-        try:
-            # Upload the file to Gemini
-            sample_file = genai.upload_file(path=pdf_path, display_name="Work Log PDF")
-
-            # Prompt for extraction
-            prompt = """
-            Analyze this PDF and extract work sessions.
-            Return a JSON object with a key 'sessions' which is a list of objects.
-            Each object should have:
-            - 'date': YYYY-MM-DD
-            - 'start_time': HH:MM
-            - 'end_time': HH:MM
-            - 'is_remote': boolean (true if text suggests remote/home office, else false)
-
-            Look for patterns like "HH:MM - HH:MM" or tables with dates and times.
-            Look for "Time Postings : Remote Work" or "Time Postings : At work" to determine remote status.
-            Ignore breaks if possible, just get start and end of the main shift or segments.
-            If there are multiple segments per day, list them separately.
-            """
-
-            response = self.model.generate_content([sample_file, prompt])
-
-            # Clean up response text to get JSON
-            text = response.text
-            # Remove markdown code blocks if present
-            if text.startswith("```json"):
-                text = text[7:]
-            if text.startswith("```"):
-                text = text[3:]
-            if text.endswith("```"):
-                text = text[:-3]
-            text = text.strip()
-
-            data = json.loads(text)
-            sessions = data.get('sessions', [])
-
-            return {
-                "success": True,
-                "message": f"Analyzed PDF with Gemini AI. Found {len(sessions)} sessions.",
-                "sessions": sessions,
-                "structure": {"method": "gemini"}
-            }
-
-        except Exception as e:
-            print(f"Gemini Error: {e}")
-            return {
-                "success": False,
-                "message": f"Error analyzing PDF with Gemini: {str(e)}",
                 "sessions": []
             }

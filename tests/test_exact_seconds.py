@@ -342,4 +342,4 @@ class TestCsvExport:
                                                   'pause': '30', 'location': 'office', 'remote': ''})
         assert res.get_json()['success']
         row = self._line(client, '2026-03-11')
-        assert row[4] == '0.0' and row[5] == '7.83'
+        assert row[4] == '0.00' and row[5] == '7.83'

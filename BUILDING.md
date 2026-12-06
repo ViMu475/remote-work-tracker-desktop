@@ -82,8 +82,7 @@ tests → PyInstaller → smoke test → upload of the program as an artifact (`
 
 It runs on every push and pull request to `main`. Pushing workflow files needs a Git token with the `workflow`
 scope (`gh auth refresh -s workflow`). To run it manually use *Actions → Build desktop apps → Run workflow*, then download
-the artifacts from the run page. Option "bundle_gemini" builds the larger variant with the optional Gemini PDF fallback
-(see [PRIVACY.md](PRIVACY.md); off by default).
+the artifacts from the run page.
 
 ## Windows EXE on Linux with Wine
 
@@ -156,9 +155,8 @@ of `tailwind.config.js`. `tests/test_design_tokens.py` checks the WCAG contrast 
 
 ## Build options
 
-| Variable (at build time) | Effect |
-|---|---|
-| `RW_BUNDLE_GEMINI=1` | also bundle `google-generativeai` (Gemini PDF fallback, +50–100 MB). Default: not included. |
+There are none. Every build reads time statements locally with pdfplumber only; the program contains no code that
+uploads a statement anywhere (see [PRIVACY.md](PRIVACY.md)).
 
 Never bundled: `.env`, `tracker_state.json`, tests, documentation.
 

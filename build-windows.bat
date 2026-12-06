@@ -18,9 +18,6 @@ call .venv-build\Scripts\activate.bat || goto :error
 python -m pip install --upgrade pip || goto :error
 pip install -r requirements-build.txt || goto :error
 
-REM Optional: bundle the Gemini PDF fallback (adds roughly 50-100 MB).
-REM   set RW_BUNDLE_GEMINI=1
-
 echo.
 echo Running tests...
 python -m pytest -q -o addopts="" || goto :error

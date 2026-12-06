@@ -19,9 +19,9 @@ def parser(monkeypatch):
     """Fake parser: file name -> analysis. Records how it was called."""
     table, calls = {}, []
 
-    def fake(path, allow_ai=True):
+    def fake(path):
         name = os.path.basename(path)
-        calls.append((name, allow_ai))
+        calls.append(name)
         if isinstance(table.get(name), Exception):
             raise table[name]
         if name not in table:
@@ -63,7 +63,7 @@ class TestAnalyze:
     def test_a_statement_never_leaves_this_computer(self, client, parser):
         parser.table['a.pdf'] = analysis(2025, 11)
         upload(client, ['a.pdf'])
-        assert parser.calls == [('a.pdf', False)]            # allow_ai=False: no Gemini fallback
+        assert parser.calls == ['a.pdf']                     # only the local parser, with the path only
 
     def test_nothing_is_saved_and_no_scratch_files_stay(self, client, parser):
         parser.table['a.pdf'] = analysis(2025, 11)
@@ -74,7 +74,7 @@ class TestAnalyze:
     def test_file_name_keeps_its_period_for_the_parser_fallback(self, client, parser):
         parser.table['TimeStatement_20251101_20251130.pdf'] = analysis(2025, 11)
         upload(client, ['TimeStatement_20251101_20251130.pdf'])
-        assert parser.calls[0][0] == 'TimeStatement_20251101_20251130.pdf'
+        assert parser.calls[0] == 'TimeStatement_20251101_20251130.pdf'
 
     def test_the_same_file_name_twice_is_fine_and_reported_as_duplicate_month(self, client, parser):
         parser.table['a.pdf'] = analysis(2025, 11)
@@ -105,7 +105,7 @@ class TestAnalyze:
         assert by_name['notes.txt']['errors'][0]['code'] == 'not_pdf'
         assert by_name['evil.pdf.exe']['errors'][0]['code'] == 'not_pdf'
         assert by_name['a.pdf']['status'] == 'ok'
-        assert [c[0] for c in parser.calls] == ['a.pdf']
+        assert parser.calls == ['a.pdf']
 
     def test_a_file_that_is_too_large(self, client, parser, monkeypatch):
         monkeypatch.setattr(api_module, 'MAX_STATEMENT_BYTES', 5)

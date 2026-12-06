@@ -129,7 +129,9 @@ class TestDescriptions:
     def test_analyze_pdf_is_described_neutrally(self):
         text = " ".join(tool_list()["analyze_pdf"].description.split())
         assert "time statement (PDF of the time recording system)" in text
-        assert "external AI service" in text and "TimeStatement" not in text
+        # 1.3.5: the statement is read only locally (no external service, no API key)
+        assert "read only on this computer and never uploaded" in text and "TimeStatement" not in text
+        assert "external" not in text.lower() and "api_key" not in text.lower()
 
 
 # --- schemas ---
@@ -297,7 +299,7 @@ def temp_app(tmp_path, monkeypatch):
     """The real app in its own process on a free port with a temporary state file (RW_DATA_FILE)."""
     port = free_port()
     env = dict(os.environ, RW_DATA_FILE=str(tmp_path / "state.json"), PORT=str(port), HOST="127.0.0.1",
-               RW_NO_BROWSER="1", GOOGLE_API_KEY="")
+               RW_NO_BROWSER="1")
     env.pop("RW_DEBUG", None)
     log = open(tmp_path / "app.log", "wb")
     proc = subprocess.Popen([sys.executable, "app.py"], cwd=APP_DIR, env=env, stdout=log, stderr=subprocess.STDOUT)
